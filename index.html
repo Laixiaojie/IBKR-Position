@@ -29,6 +29,31 @@
       display: none;
     }
 
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(86, 240, 138, 0.46) rgba(5, 8, 6, 0.5);
+    }
+
+    *::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    *::-webkit-scrollbar-track {
+      background: rgba(5, 8, 6, 0.5);
+      border-radius: 999px;
+    }
+
+    *::-webkit-scrollbar-thumb {
+      border: 2px solid rgba(5, 8, 6, 0.5);
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(86, 240, 138, 0.78), rgba(217, 183, 110, 0.74));
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+      background: linear-gradient(180deg, var(--green), var(--gold));
+    }
+
     body {
       margin: 0;
       min-height: 100vh;
@@ -112,12 +137,12 @@
 
     .hero {
       position: relative;
-      height: 294px;
+      height: 304px;
       border: 1px solid var(--line);
-      border-radius: 28px;
+      border-radius: 24px;
       background:
-        linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02)),
-        radial-gradient(circle at 50% 45%, rgba(86, 240, 138, 0.17), transparent 42%),
+        linear-gradient(135deg, rgba(217, 183, 110, 0.12), transparent 34%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.018)),
         var(--panel);
       box-shadow: 0 26px 70px var(--shadow);
       overflow: hidden;
@@ -126,122 +151,178 @@
     .hero::before {
       content: "";
       position: absolute;
-      inset: 20px;
-      border: 1px dashed rgba(217, 183, 110, 0.18);
-      border-radius: 50%;
-      animation: rotate 18s linear infinite reverse;
+      inset: 0;
+      background-image:
+        linear-gradient(90deg, rgba(202, 255, 214, 0.08) 1px, transparent 1px),
+        linear-gradient(rgba(202, 255, 214, 0.06) 1px, transparent 1px);
+      background-size: 34px 34px;
+      opacity: 0.32;
     }
 
-    .orbital {
+    .hero::after {
+      content: "";
       position: absolute;
-      width: 218px;
-      height: 218px;
-      left: 50%;
-      top: 46%;
-      transform: translate(-50%, -50%);
-      animation: rotate 16s linear infinite;
+      inset: auto 0 0;
+      height: 122px;
+      background: linear-gradient(180deg, transparent, rgba(5, 8, 6, 0.82));
+      pointer-events: none;
     }
 
-    .logo {
+    .hero-topline {
       position: absolute;
-      width: 56px;
-      height: 56px;
-      border-radius: 18px;
-      display: grid;
-      place-items: center;
-      color: #071008;
+      z-index: 1;
+      left: 16px;
+      right: 16px;
+      top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: rgba(236, 244, 232, 0.68);
+      font-size: 10px;
       font-weight: 900;
-      font-size: 15px;
-      box-shadow: 0 16px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-      animation: counterRotate 16s linear infinite;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
     }
 
-    .logo:nth-child(1) {
-      top: -8px;
-      left: 81px;
-      background: linear-gradient(135deg, #f7f2e7, #d9b76e);
-    }
-
-    .logo:nth-child(2) {
-      top: 72px;
-      right: -11px;
-      background: linear-gradient(135deg, #79e8ff, #56f08a);
-    }
-
-    .logo:nth-child(3) {
-      bottom: -8px;
-      left: 81px;
-      background: linear-gradient(135deg, #ffb199, #ff6e6a);
-    }
-
-    .logo:nth-child(4) {
-      top: 72px;
-      left: -11px;
-      background: linear-gradient(135deg, #ffffff, #a5b4a8);
-    }
-
-    .core {
-      position: absolute;
-      left: 50%;
-      top: 46%;
-      width: 128px;
-      height: 128px;
-      transform: translate(-50%, -50%);
+    .hero-status {
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 16px rgba(86, 240, 138, 0.72);
+    }
+
+    .hero-mast {
+      position: absolute;
+      z-index: 1;
+      left: 18px;
+      right: 18px;
+      top: 52px;
+    }
+
+    .hero-label {
+      color: var(--gold);
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+    }
+
+    .hero-value {
+      display: block;
+      margin-top: 8px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 42px;
+      font-weight: 800;
+      line-height: 0.96;
+      letter-spacing: 0;
+    }
+
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 15px;
+    }
+
+    .hero-stat {
+      min-height: 54px;
+      padding: 10px;
+      border: 1px solid rgba(202, 255, 214, 0.12);
+      border-radius: 14px;
+      background: rgba(5, 8, 6, 0.38);
+    }
+
+    .hero-stat small {
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .hero-stat b {
+      display: block;
+      margin-top: 5px;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ticker-window {
+      position: absolute;
+      z-index: 2;
+      left: 10px;
+      right: 10px;
+      border-radius: 10px;
+      bottom: 29px;
+      overflow: hidden;
+    }
+
+    .ticker-window .total,
+    .ticker-window .tag,
+    .ticker-window > small,
+    .hero-stats > span {
+      display: none;
+    }
+
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      gap: 10px;
+      padding-inline: 18px;
+      animation: tickerScroll 22s linear infinite;
+    }
+
+    .ticker-window:hover .ticker-track {
+      animation-play-state: paused;
+    }
+
+    .ticker-card {
+      width: 86px;
+      min-height: 48px;
+      flex: 0 0 auto;
+      padding: 11px;
+      border: 1px solid rgba(202, 255, 214, 0.14);
+      border-radius: 16px;
+      color: var(--text);
+      background:
+        linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.025)),
+        rgba(11, 16, 13, 0.86);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
       display: grid;
       place-items: center;
-      text-align: center;
-      background:
-        radial-gradient(circle at 38% 30%, rgba(255, 255, 255, 0.22), transparent 28%),
-        linear-gradient(145deg, #17251b, #0b100d);
-      border: 1px solid rgba(86, 240, 138, 0.22);
-      box-shadow: 0 0 58px rgba(86, 240, 138, 0.18);
     }
 
-    .core strong {
-      display: block;
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 30px;
-      line-height: 1;
+    .ticker-card strong {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
     }
 
-    .core span {
+    .ticker-card strong::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--chip-a), var(--chip-b));
+      box-shadow: 0 0 12px color-mix(in srgb, var(--chip-b), transparent 45%);
+    }
+
+    .ticker-card span {
       display: block;
       margin-top: 8px;
       color: var(--muted);
       font-size: 11px;
+      font-variant-numeric: tabular-nums;
     }
 
-    .hero-foot {
-      position: absolute;
-      left: 18px;
-      right: 18px;
-      bottom: 18px;
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 14px;
-    }
-
-    .total small,
-    .tag {
-      color: var(--muted);
-      font-size: 11px;
-    }
-
-    .total b {
+    .ticker-card em {
       display: block;
-      margin-top: 5px;
-      font-size: 24px;
-      letter-spacing: 0;
-    }
-
-    .tag {
-      padding: 8px 10px;
-      border: 1px solid rgba(86, 240, 138, 0.18);
-      border-radius: 999px;
-      background: rgba(86, 240, 138, 0.08);
-      white-space: nowrap;
+      margin-top: 7px;
+      color: var(--green);
+      font-style: normal;
+      font-size: 12px;
+      font-weight: 900;
     }
 
     .section-head {
@@ -271,6 +352,10 @@
         linear-gradient(145deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015)),
         rgba(17, 23, 19, 0.88);
       box-shadow: 0 18px 42px rgba(0, 0, 0, 0.28);
+    }
+
+    .flex-panel-top {
+      display: none;
     }
 
     .flex-panel form {
@@ -325,7 +410,6 @@
     }
 
     .refresh-button {
-      display: none;
       width: 100%;
     }
 
@@ -333,7 +417,21 @@
       display: none;
     }
 
-    .flex-panel.has-saved .refresh-button {
+    .flex-panel .refresh-button {
+      display: none;
+    }
+
+    .bottom-actions {
+      display: none;
+      margin-top: 16px;
+      padding-bottom: 2px;
+    }
+
+    .bottom-actions .refresh-button {
+      display: block;
+    }
+
+    .flex-panel-bottom .refresh-button {
       display: block;
     }
 
@@ -497,6 +595,49 @@
       --chip-b: #d9b76e;
     }
 
+    .cash-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .cash-card {
+      min-height: 58px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background:
+        linear-gradient(155deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015)),
+        rgba(17, 23, 19, 0.88);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.22);
+    }
+
+    .cash-card small {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .cash-card b {
+      display: block;
+      margin-top: 5px;
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-cash {
+      margin-bottom: 4px;
+      padding: 14px 12px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      color: var(--muted);
+      background: rgba(17, 23, 19, 0.72);
+      font-size: 12px;
+      text-align: center;
+    }
+
     .trades-panel {
       margin-bottom: 10px;
       border: 1px solid var(--line);
@@ -514,7 +655,7 @@
 
     .trades-table {
       width: 100%;
-      min-width: 560px;
+      min-width: 490px;
       border-collapse: collapse;
       font-size: 12px;
     }
@@ -574,18 +715,12 @@
       text-align: center;
     }
 
-    @keyframes rotate {
-      to { transform: translate(-50%, -50%) rotate(360deg); }
-    }
-
-    @keyframes counterRotate {
-      to { transform: rotate(-360deg); }
+    @keyframes tickerScroll {
+      to { transform: translateX(-50%); }
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .orbital,
-      .logo,
-      .hero::before {
+      .ticker-track {
         animation: none;
       }
     }
@@ -621,32 +756,42 @@
     </header>
 
     <section class="hero" aria-label="持仓股票轮播展示">
-      <div class="orbital" aria-hidden="true">
-        <div
-          v-for="logo in orbitLogos"
-          :key="logo.symbol"
-          class="logo"
-          :style="logo.style"
-        >{{ logo.symbol }}</div>
+      <div class="hero-topline">
+        <span>Live allocation</span>
+        <span class="hero-status" aria-hidden="true"></span>
       </div>
-      <div class="core">
-        <div>
-          <strong>{{ sortedHoldings.length }}</strong>
+      <div class="hero-mast">
+        <div class="hero-label">Total Equity</div>
+        <b class="hero-value">{{ formatCurrency(portfolioValue) }}</b>
+        <div class="hero-stats">
+          <div class="hero-stat">
+            <small>Positions</small>
+            <b>{{ sortedHoldings.length }}</b>
+          </div>
+          <div class="hero-stat">
+            <small>Largest</small>
+            <b>{{ largestHoldingText }}</b>
+          </div>
           <span>持仓股票</span>
         </div>
       </div>
-      <div class="hero-foot">
-        <div class="total">
-          <small>总市值</small>
-          <b>{{ formatCurrency(portfolioValue) }}</b>
+      <div class="ticker-window" aria-label="Holding ticker">
+        <div class="ticker-track">
+          <article
+            v-for="item in heroTickerItems"
+            :key="item.key"
+            class="ticker-card"
+            :style="tickerCardStyle(item)"
+          >
+            <strong>{{ item.symbol }}</strong>
+          </article>
         </div>
-        <div class="tag">{{ largestHoldingText }}</div>
       </div>
     </section>
 
 
     <section
-      class="flex-panel"
+      class="flex-panel flex-panel-top"
       :class="{ 'has-saved': hasSavedCredentials }"
       aria-label="Interactive Brokers Flex 查询"
     >
@@ -708,11 +853,28 @@
         <div class="code">IBKR · {{ formatNumber(holding.markPrice, 2) }}</div>
         <div class="value">{{ formatCurrency(holding.positionValue) }}</div>
         <div class="meta">
-          <span>{{ formatNumber(holding.quantity) }}股</span>
+          <span>{{ formatNumber(holding.quantity) }} 股</span>
           <span>{{ formatPercent(holding.weight) }}</span>
         </div>
       </article>
     </section>
+
+    <div class="section-head">
+      <h2>Cash Balances</h2>
+      <span>{{ visibleCashBalances.length }} rows</span>
+    </div>
+
+    <section v-if="visibleCashBalances.length" class="cash-grid" aria-label="IBKR cash balances">
+      <article
+        v-for="cash in visibleCashBalances"
+        :key="cash.currencyPrimary"
+        class="cash-card"
+      >
+        <small>{{ cash.currencyPrimary }}</small>
+        <b>{{ formatCurrencyAmount(cash.netCashBalanceSLB, cash.currencyPrimary) }}</b>
+      </article>
+    </section>
+    <div v-else class="empty-cash">No cash balances above 0.01</div>
 
     <div class="section-head">
       <h2>Trade Records</h2>
@@ -727,9 +889,12 @@
               <th>Side</th>
               <th>Symbol</th>
               <th>Trade Date</th>
-              <th>Time</th>
               <th class="trade-number">Price</th>
               <th class="trade-number">Qty</th>
+              <th class="trade-number">Commission</th>
+              <th class="trade-number">Proceeds</th>
+              <th class="trade-number">Weight</th>
+              <th>Time</th>
             </tr>
           </thead>
           <tbody>
@@ -741,15 +906,68 @@
               </td>
               <td>{{ trade.symbol }}</td>
               <td>{{ trade.tradeDate }}</td>
-              <td>{{ formatTradeTime(trade.dateTime) }}</td>
               <td class="trade-number">{{ formatNumber(trade.tradePrice, 3) }}</td>
               <td class="trade-number">{{ formatNumber(trade.quantity) }}</td>
+              <td class="trade-number">{{ formatNumber(trade.ibCommission, 3) }}</td>
+              <td class="trade-number">{{ formatNumber(trade.proceeds, 2) }}</td>
+              <td class="trade-number">{{ formatPercent(trade.weight) }}</td>
+              <td>{{ formatTradeTime(trade.dateTime) }}</td>
             </tr>
           </tbody>
         </table>
       </div>
       <div v-else class="empty-trades">No trade records</div>
     </section>
+
+    <section
+      class="flex-panel flex-panel-bottom"
+      :class="{ 'has-saved': hasSavedCredentials }"
+      aria-label="Interactive Brokers Flex query"
+    >
+      <form v-if="!hasSavedCredentials" @submit.prevent="submitCredentials">
+        <div class="field">
+          <label for="tokenBottom">Flex Token</label>
+          <input
+            id="tokenBottom"
+            v-model.trim="form.token"
+            name="token"
+            type="password"
+            autocomplete="off"
+            placeholder="Token"
+          >
+        </div>
+        <div class="field">
+          <label for="queryIdBottom">Query ID</label>
+          <input
+            id="queryIdBottom"
+            v-model.trim="form.queryId"
+            name="queryId"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="Query ID"
+          >
+        </div>
+        <button class="fetch-button" type="submit" :disabled="isLoading">同步 IBKR 持仓</button>
+      </form>
+      <button
+        v-else
+        class="fetch-button refresh-button"
+        type="button"
+        :disabled="isLoading"
+        @click="refreshHoldings"
+      >刷新持仓</button>
+      <div class="api-status" :class="statusType">{{ statusText }}</div>
+      <pre v-show="rawText" class="raw-box">{{ rawText }}</pre>
+    </section>
+
+    <div v-if="hasSavedCredentials" class="bottom-actions">
+      <button
+        class="fetch-button refresh-button"
+        type="button"
+        :disabled="isLoading"
+        @click="refreshHoldings"
+      >刷新持仓</button>
+    </div>
   </main>
 
   <script>
@@ -774,8 +992,8 @@
             { symbol: "TSLA", quantity: 64, markPrice: 389.06, positionValue: 24900, costBasisMoney: 27000, weight: 0.193 },
             { symbol: "MSFT", quantity: 55, markPrice: 461.82, positionValue: 25400, costBasisMoney: 23000, weight: 0.197 }
           ],
-          cashBalances: [],
-          trades: [],
+          cashBalances: [{"currencyPrimary": "BASE_SUMMARY", "netCashBalanceSLB": 123, "netCashBalanceSLBCommodities": 0, "netCashBalanceSLBSecurities": 123}],
+          trades: [ {"dateTime": "2026-04-17;091111","quantity": -1,"side": "SELL","symbol": "GLD","tradeDate": "2026-04-17","tradePrice": 448.05}],
           chipPalettes: [
             ["#f5f2e9", "#d9b76e"],
             ["#79e8ff", "#56f08a"],
@@ -797,6 +1015,13 @@
             return right.localeCompare(left);
           });
         },
+        visibleCashBalances() {
+          return this.cashBalances.filter((cash) => {
+            const currency = String(cash.currencyPrimary || "");
+            const amount = Math.abs(Number(cash.netCashBalanceSLB) || 0);
+            return currency !== "BASE_SUMMARY" && amount >= 0.01;
+          });
+        },
         portfolioValue() {
           const holdingsValue = this.sortedHoldings.reduce((sum, holding) => sum + (Number(holding.positionValue) || 0), 0);
           const netCashBalance = Number(this.cashBalances[0]?.netCashBalanceSLB) || 0;
@@ -805,6 +1030,19 @@
         largestHoldingText() {
           const topHolding = this.sortedHoldings[0];
           return topHolding ? `${topHolding.symbol} ${this.formatPercent(topHolding.weight)}` : "暂无持仓";
+        },
+        heroTickerItems() {
+          const items = this.sortedHoldings.slice(0, 8).map((holding, index) => ({
+            ...holding,
+            key: `${holding.symbol}-${index}`,
+            paletteIndex: index
+          }));
+
+          return [...items, ...items.map((holding, index) => ({
+            ...holding,
+            key: `${holding.symbol}-repeat-${index}`,
+            paletteIndex: holding.paletteIndex
+          }))];
         },
         orbitLogos() {
           const visibleHoldings = this.sortedHoldings.slice(0, 6);
@@ -869,12 +1107,20 @@
             "--chip-b": chipB
           };
         },
+        tickerCardStyle(item) {
+          return {
+            ...this.cardStyle(item.paletteIndex)
+          };
+        },
         formatCurrency(value) {
           return new Intl.NumberFormat("en-US", {
             style: "currency",
             currency: "USD",
             maximumFractionDigits: 2
           }).format(Number(value) || 0);
+        },
+        formatCurrencyAmount(value, currency) {
+          return `${this.formatNumber(value, 2)} ${currency}`;
         },
         formatSignedCurrency(value) {
           const amount = Number(value) || 0;

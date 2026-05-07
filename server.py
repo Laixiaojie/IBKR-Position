@@ -77,6 +77,7 @@ def parse_statement_sections(statement_text):
         "CurrencyPrimary|NetCashBalanceSLB|NetCashBalanceSLBSecurities|NetCashBalanceSLBCommodities": "cashBalances",
         "Symbol|Quantity|MarkPrice|PositionValue|CostBasisPrice|CostBasisMoney|Weight": "holdings",
         "Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity": "trades",
+        "Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity|IBCommission|Proceeds|Weight": "trades",
     }
     current_section = ""
 
@@ -158,6 +159,9 @@ def parse_trades(rows):
                 "tradeDate": row.get("TradeDate", ""),
                 "tradePrice": parse_number(row.get("TradePrice")),
                 "quantity": parse_number(row.get("Quantity")),
+                "ibCommission": parse_number(row.get("IBCommission")),
+                "proceeds": parse_number(row.get("Proceeds")),
+                "weight": parse_number(row.get("Weight")),
             }
         )
 
@@ -227,6 +231,8 @@ def flex_statement():
 
         statement_data = parse_statement_sections(statement_text)
 
+        print(statement_text)
+        print('\n\n\n')
         print(statement_data)
 
         return jsonify(
