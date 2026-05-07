@@ -834,7 +834,6 @@
 
     <div class="section-head">
       <h2>持仓明细</h2>
-      <span>1行2列</span>
     </div>
 
     <section class="grid" aria-label="股票卡片">
@@ -861,7 +860,7 @@
 
     <div class="section-head">
       <h2>Cash Balances</h2>
-      <span>{{ visibleCashBalances.length }} rows</span>
+      <!-- <span>{{ visibleCashBalances.length }} rows</span> -->
     </div>
 
     <section v-if="visibleCashBalances.length" class="cash-grid" aria-label="IBKR cash balances">
@@ -878,7 +877,7 @@
 
     <div class="section-head">
       <h2>Trade Records</h2>
-      <span>{{ sortedTrades.length }} rows</span>
+      <!-- <span>{{ sortedTrades.length }} rows</span> -->
     </div>
 
     <section class="trades-panel" aria-label="IBKR trade records">
@@ -990,9 +989,11 @@
             { symbol: "AAPL", quantity: 120, markPrice: 351.5, positionValue: 42180, costBasisMoney: 39000, weight: 0.327 },
             { symbol: "NVDA", quantity: 38, markPrice: 959.47, positionValue: 36460, costBasisMoney: 28000, weight: 0.283 },
             { symbol: "TSLA", quantity: 64, markPrice: 389.06, positionValue: 24900, costBasisMoney: 27000, weight: 0.193 },
-            { symbol: "MSFT", quantity: 55, markPrice: 461.82, positionValue: 25400, costBasisMoney: 23000, weight: 0.197 }
+            { symbol: "MSFT", quantity: 55, markPrice: 461.82, positionValue: 25400, costBasisMoney: 23000, weight: 0.197 },
           ],
-          cashBalances: [{"currencyPrimary": "BASE_SUMMARY", "netCashBalanceSLB": 123, "netCashBalanceSLBCommodities": 0, "netCashBalanceSLBSecurities": 123}],
+          cashBalances: [
+            {"currencyPrimary": "BASE_SUMMARY", "netCashBalanceSLB": 123, "netCashBalanceSLBCommodities": 0, "netCashBalanceSLBSecurities": 123},
+            {"currencyPrimary": "USD","netCashBalanceSLB": 123,"netCashBalanceSLBCommodities": 0,"netCashBalanceSLBSecurities": 123}],
           trades: [ {"dateTime": "2026-04-17;091111","quantity": -1,"side": "SELL","symbol": "GLD","tradeDate": "2026-04-17","tradePrice": 448.05}],
           chipPalettes: [
             ["#f5f2e9", "#d9b76e"],
