@@ -497,6 +497,83 @@
       --chip-b: #d9b76e;
     }
 
+    .trades-panel {
+      margin-bottom: 10px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background:
+        linear-gradient(160deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015)),
+        rgba(17, 23, 19, 0.88);
+      overflow: hidden;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.24);
+    }
+
+    .trades-scroll {
+      overflow-x: auto;
+    }
+
+    .trades-table {
+      width: 100%;
+      min-width: 560px;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .trades-table th,
+    .trades-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(202, 255, 214, 0.1);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .trades-table th {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 800;
+      background: rgba(5, 8, 6, 0.36);
+    }
+
+    .trades-table td {
+      color: var(--text);
+    }
+
+    .trades-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .trade-side {
+      display: inline-grid;
+      min-width: 42px;
+      height: 22px;
+      place-items: center;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 900;
+    }
+
+    .trade-side.buy {
+      color: #071008;
+      background: var(--green);
+    }
+
+    .trade-side.sell {
+      color: #fff;
+      background: var(--red);
+    }
+
+    .trade-number {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .empty-trades {
+      padding: 18px 12px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+
     @keyframes rotate {
       to { transform: translate(-50%, -50%) rotate(360deg); }
     }
@@ -636,6 +713,43 @@
         </div>
       </article>
     </section>
+
+    <div class="section-head">
+      <h2>Trade Records</h2>
+      <span>{{ sortedTrades.length }} rows</span>
+    </div>
+
+    <section class="trades-panel" aria-label="IBKR trade records">
+      <div v-if="sortedTrades.length" class="trades-scroll">
+        <table class="trades-table">
+          <thead>
+            <tr>
+              <th>Side</th>
+              <th>Symbol</th>
+              <th>Trade Date</th>
+              <th>Time</th>
+              <th class="trade-number">Price</th>
+              <th class="trade-number">Qty</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="trade in sortedTrades" :key="tradeKey(trade)">
+              <td>
+                <span class="trade-side" :class="tradeSideClass(trade.side)">
+                  {{ trade.side }}
+                </span>
+              </td>
+              <td>{{ trade.symbol }}</td>
+              <td>{{ trade.tradeDate }}</td>
+              <td>{{ formatTradeTime(trade.dateTime) }}</td>
+              <td class="trade-number">{{ formatNumber(trade.tradePrice, 3) }}</td>
+              <td class="trade-number">{{ formatNumber(trade.quantity) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="empty-trades">No trade records</div>
+    </section>
   </main>
 
   <script>
@@ -660,6 +774,8 @@
             { symbol: "TSLA", quantity: 64, markPrice: 389.06, positionValue: 24900, costBasisMoney: 27000, weight: 0.193 },
             { symbol: "MSFT", quantity: 55, markPrice: 461.82, positionValue: 25400, costBasisMoney: 23000, weight: 0.197 }
           ],
+          cashBalances: [],
+          trades: [],
           chipPalettes: [
             ["#f5f2e9", "#d9b76e"],
             ["#79e8ff", "#56f08a"],
@@ -674,8 +790,17 @@
         sortedHoldings() {
           return [...this.holdings].sort((a, b) => Number(b.positionValue) - Number(a.positionValue));
         },
+        sortedTrades() {
+          return [...this.trades].sort((a, b) => {
+            const left = `${a.tradeDate || ""} ${a.dateTime || ""}`;
+            const right = `${b.tradeDate || ""} ${b.dateTime || ""}`;
+            return right.localeCompare(left);
+          });
+        },
         portfolioValue() {
-          return this.sortedHoldings.reduce((sum, holding) => sum + (Number(holding.positionValue) || 0), 0);
+          const holdingsValue = this.sortedHoldings.reduce((sum, holding) => sum + (Number(holding.positionValue) || 0), 0);
+          const netCashBalance = Number(this.cashBalances[0]?.netCashBalanceSLB) || 0;
+          return holdingsValue + netCashBalance;
         },
         largestHoldingText() {
           const topHolding = this.sortedHoldings[0];
@@ -763,6 +888,16 @@
         formatPercent(value) {
           return `${((Number(value) || 0) * 100).toFixed(1)}%`;
         },
+        formatTradeTime(value) {
+          const time = String(value || "").split(";")[1] || "";
+          return time.length === 6 ? `${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}` : time;
+        },
+        tradeSideClass(side) {
+          return String(side || "").toLowerCase();
+        },
+        tradeKey(trade) {
+          return `${trade.side}-${trade.symbol}-${trade.dateTime}-${trade.quantity}-${trade.tradePrice}`;
+        },
         profitAmount(holding) {
           return (Number(holding.positionValue) || 0) - (Number(holding.costBasisMoney) || 0);
         },
@@ -775,6 +910,8 @@
           return {
             referenceCode: response.data.referenceCode,
             holdings: response.data.holdings || [],
+            trades: response.data.trades || [],
+            cashBalances: response.data.cashBalances || [],
             rawStatement: response.data.rawStatement || ""
           };
         },
@@ -790,8 +927,10 @@
             this.saveCredentials(token, queryId);
           }
 
+          this.cashBalances = result.cashBalances;
           this.holdings = result.holdings;
-          this.rawText = JSON.stringify(result.holdings, null, 2);
+          this.trades = result.trades;
+          this.rawText = JSON.stringify({ holdings: result.holdings, trades: result.trades, cashBalances: result.cashBalances }, null, 2);
           this.setStatus(`${successPrefix}，ReferenceCode：${result.referenceCode}，共 ${result.holdings.length} 条持仓。`, "success");
         },
         async submitCredentials() {

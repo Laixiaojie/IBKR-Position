@@ -3,7 +3,7 @@ from re import search
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-
+from datetime import date
 from flask import Flask, jsonify, request, send_from_directory
 
 
@@ -45,17 +45,81 @@ def parse_number(value):
         return value
 
 
-def parse_statement_text(statement_text):
-    lines = [line.strip() for line in statement_text.splitlines() if line.strip()]
+def parse_rows(lines):
     if not lines:
         return []
 
     headers = [header.strip() for header in lines[0].split("|")]
-    holdings = []
+    rows = []
 
     for line in lines[1:]:
         values = [value.strip() for value in line.split("|")]
-        row = dict(zip(headers, values))
+        rows.append(dict(zip(headers, values)))
+
+    return rows
+
+
+def parse_statement_sections(statement_text):
+    lines = [line.strip() for line in statement_text.splitlines() if line.strip()]
+    if not lines:
+        return {
+            "cashBalances": [],
+            "holdings": [],
+            "trades": [],
+        }
+
+    sections = {
+        "cashBalances": [],
+        "holdings": [],
+        "trades": [],
+    }
+    section_headers = {
+        "CurrencyPrimary|NetCashBalanceSLB|NetCashBalanceSLBSecurities|NetCashBalanceSLBCommodities": "cashBalances",
+        "Symbol|Quantity|MarkPrice|PositionValue|CostBasisPrice|CostBasisMoney|Weight": "holdings",
+        "Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity": "trades",
+    }
+    current_section = ""
+
+    for line in lines:
+        section = section_headers.get(line)
+
+        if section:
+            current_section = section
+            sections[current_section].append(line)
+        elif current_section:
+            sections[current_section].append(line)
+
+    return {
+        "cashBalances": parse_cash_balances(parse_rows(sections["cashBalances"])),
+        "holdings": parse_holdings(parse_rows(sections["holdings"])),
+        "trades": parse_trades(parse_rows(sections["trades"])),
+    }
+
+
+def parse_cash_balances(rows):
+    cash_balances = []
+
+    for row in rows:
+        cash_balances.append(
+            {
+                "currencyPrimary": row.get("CurrencyPrimary", ""),
+                "netCashBalanceSLB": parse_number(row.get("NetCashBalanceSLB")),
+                "netCashBalanceSLBSecurities": parse_number(
+                    row.get("NetCashBalanceSLBSecurities")
+                ),
+                "netCashBalanceSLBCommodities": parse_number(
+                    row.get("NetCashBalanceSLBCommodities")
+                ),
+            }
+        )
+
+    return cash_balances
+
+
+def parse_holdings(rows):
+    holdings = []
+
+    for row in rows:
         holdings.append(
             {
                 "symbol": row.get("Symbol", ""),
@@ -79,8 +143,50 @@ def parse_statement_text(statement_text):
             if isinstance(holding["positionValue"], float):
                 holding["weight"] = holding["positionValue"] / total_value
     
-    print(holdings)
     return holdings
+
+
+def parse_trades(rows):
+    trades = []
+
+    for row in rows:
+        trades.append(
+            {
+                "side": row.get("Buy/Sell", ""),
+                "symbol": row.get("Symbol", ""),
+                "dateTime": row.get("DateTime", ""),
+                "tradeDate": row.get("TradeDate", ""),
+                "tradePrice": parse_number(row.get("TradePrice")),
+                "quantity": parse_number(row.get("Quantity")),
+            }
+        )
+
+    return trades
+
+
+def parse_statement_text(statement_text):
+    return parse_statement_sections(statement_text)["holdings"]
+
+
+def last_month_same_day(today):
+    year = today.year
+    month = today.month - 1
+
+    if month == 0:
+        year -= 1
+        month = 12
+
+    next_month_year = year + 1 if month == 12 else year
+    next_month = 1 if month == 12 else month + 1
+    last_day = (date(next_month_year, next_month, 1) - date.resolution).day
+
+    return date(year, month, min(today.day, last_day))
+
+
+def flex_date_range():
+    to_date = date.today() - date.resolution
+    from_date = last_month_same_day(to_date)
+    return from_date.strftime("%Y%m%d"), to_date.strftime("%Y%m%d")
 
 
 @app.get("/")
@@ -98,7 +204,11 @@ def flex_statement():
         return jsonify(error="token and queryId are required"), 400
 
     try:
-        send_text = fetch_text(SEND_REQUEST_URL, {"t": token, "q": query_id, "v": 3})
+        fd, td = flex_date_range()
+        send_text = fetch_text(
+            SEND_REQUEST_URL,
+            {"t": token, "q": query_id, "fd": fd, "td": td, "v": 3},
+        )
         reference_code = extract_reference_code(send_text)
 
         if not reference_code:
@@ -112,14 +222,29 @@ def flex_statement():
 
         statement_text = fetch_text(
             GET_STATEMENT_URL,
-            {"t": token, "q": reference_code, "v": 3},
+            {"t": token, "q": reference_code, "fd": fd, "td": td, "v": 3},
         )
+
+        statement_data = parse_statement_sections(statement_text)
+
+        print(statement_data)
 
         return jsonify(
             referenceCode=reference_code,
-            holdings=parse_statement_text(statement_text),
+            # 开始日期
+            fromDate=fd,
+            # 结束日期
+            toDate=td,
+            # 现金余额
+            cashBalances=statement_data["cashBalances"],
+            # 未平仓持仓
+            holdings=statement_data["holdings"],
+            # 交易流水
+            trades=statement_data["trades"],
+            # 原始数据
             rawStatement=statement_text,
         )
+
     except HTTPError as error:
         body = error.read().decode("utf-8", errors="replace")
         return jsonify(error=f"IBKR HTTP {error.code}", details=body), 502
