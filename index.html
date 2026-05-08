@@ -765,12 +765,12 @@
         <b class="hero-value">{{ formatCurrency(portfolioValue) }}</b>
         <div class="hero-stats">
           <div class="hero-stat">
-            <small>Positions</small>
-            <b>{{ sortedHoldings.length }}</b>
+            <small>Reference FX</small>
+            <b>{{ referenceFxText }}</b>
           </div>
           <div class="hero-stat">
-            <small>Largest</small>
-            <b>{{ largestHoldingText }}</b>
+            <small>CNY P/L ( cost: {{this.costFxRate}} )</small>
+            <b>{{ formatCnyProfit(cnyProfit) }}</b>
           </div>
           <span>持仓股票</span>
         </div>
@@ -985,6 +985,10 @@
           statusText: "等待输入 Flex Token 和 Query ID。",
           statusType: "",
           rawText: "",
+          fxRate: null,
+          fxDate: "",
+          // 成本汇率
+          costFxRate: 7.25,
           holdings: [
             { symbol: "AAPL", quantity: 120, markPrice: 351.5, positionValue: 42180, costBasisMoney: 39000, weight: 0.327 },
             { symbol: "NVDA", quantity: 38, markPrice: 959.47, positionValue: 36460, costBasisMoney: 28000, weight: 0.283 },
@@ -1027,6 +1031,14 @@
           const holdingsValue = this.sortedHoldings.reduce((sum, holding) => sum + (Number(holding.positionValue) || 0), 0);
           const netCashBalance = Number(this.cashBalances[0]?.netCashBalanceSLB) || 0;
           return holdingsValue + netCashBalance;
+        },
+        cnyProfit() {
+          const rate = Number(this.fxRate) || 0;
+          const costRate = Number(this.costFxRate) || 7.25;
+          return rate ? this.portfolioValue * (rate - costRate) : 0;
+        },
+        referenceFxText() {
+          return this.fxRate ? `USD/CNY = ${this.formatNumber(this.fxRate, 4)}` : "Loading...";
         },
         largestHoldingText() {
           const topHolding = this.sortedHoldings[0];
@@ -1073,6 +1085,10 @@
       },
       mounted() {
         this.applySavedCredentials();
+        this.fetchExchangeRate().catch(() => {
+          this.fxRate = null;
+          this.fxDate = "";
+        });
       },
       methods: {
         getSavedCredentials() {
@@ -1148,6 +1164,22 @@
         profitAmount(holding) {
           return (Number(holding.positionValue) || 0) - (Number(holding.costBasisMoney) || 0);
         },
+        formatCnyProfit(value) {
+          const amount = Number(value) || 0;
+          return `CNY ${amount >= 0 ? "+" : ""}${this.formatNumber(Math.abs(amount), 2)}`;
+        },
+        async fetchExchangeRate() {
+          const response = await axios.get("/api/exchange-rate", {
+            params: {
+              base: "USD",
+              symbols: "CNY"
+            }
+          });
+
+          const rate = Number(response.data.rates?.CNY);
+          this.fxRate = Number.isFinite(rate) ? rate : null;
+          this.fxDate = response.data.date || "";
+        },
         async fetchFlexStatement(token, queryId) {
           const response = await axios.post("/api/flex-statement", {
             token,
@@ -1178,6 +1210,10 @@
           this.holdings = result.holdings;
           this.trades = result.trades;
           this.rawText = JSON.stringify({ holdings: result.holdings, trades: result.trades, cashBalances: result.cashBalances }, null, 2);
+          await this.fetchExchangeRate().catch(() => {
+            this.fxRate = null;
+            this.fxDate = "";
+          });
           this.setStatus(`${successPrefix}，ReferenceCode：${result.referenceCode}，共 ${result.holdings.length} 条持仓。`, "success");
         },
         async submitCredentials() {

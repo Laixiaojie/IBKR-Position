@@ -1,8 +1,7 @@
 from pathlib import Path
 from re import search
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+import json
+import requests
 from datetime import date
 from flask import Flask, jsonify, request, send_from_directory
 
@@ -12,25 +11,38 @@ PORT = 8000
 BASE_DIR = Path(__file__).resolve().parent
 SEND_REQUEST_URL = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/SendRequest"
 GET_STATEMENT_URL = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/GetStatement"
+# 获取汇率
+FRANKFURTER_API_URL = "https://api.frankfurter.dev/v1"
 
 app = Flask(__name__, static_folder=str(BASE_DIR), static_url_path="")
 
 
 def fetch_text(url, params):
-    query = urlencode(params)
-    ibkr_request = Request(
-        f"{url}?{query}",
+    response = requests.get(
+        url,
+        params=params,
         headers={
             "Accept": "application/xml,text/xml,text/plain,*/*",
             "User-Agent": "totalview-flex-proxy/1.0",
         },
-        method="GET",
+        timeout=30,
     )
+    response.raise_for_status()
+    return response.text
 
-    with urlopen(ibkr_request, timeout=30) as response:
-        body = response.read()
-        charset = response.headers.get_content_charset() or "utf-8"
-        return body.decode(charset, errors="replace")
+
+def fetch_json(url, params):
+    response = requests.get(
+        url,
+        params=params,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "totalview-flex-proxy/1.0",
+        },
+        timeout=30,
+    )
+    response.raise_for_status()
+    return response.text
 
 
 def extract_reference_code(xml_text):
@@ -209,6 +221,8 @@ def flex_statement():
 
     try:
         fd, td = flex_date_range()
+        print(fd)
+        print(td)
         send_text = fetch_text(
             SEND_REQUEST_URL,
             {"t": token, "q": query_id, "fd": fd, "td": td, "v": 3},
@@ -256,6 +270,51 @@ def flex_statement():
         return jsonify(error=f"IBKR HTTP {error.code}", details=body), 502
     except (URLError, TimeoutError) as error:
         return jsonify(error=f"IBKR request failed: {error}"), 502
+    except Exception as error:
+        return jsonify(error=f"Server error: {error}"), 500
+
+
+@app.get("/api/exchange-rate")
+def exchange_rate():
+    base = str(request.args.get("base", "USD")).strip().upper()
+    symbols = str(request.args.get("symbols", "")).strip().upper()
+    rate_date = str(request.args.get("date", "")).strip()
+    amount = request.args.get("amount", type=float)
+
+    if not base:
+        return jsonify(error="base is required"), 400
+
+    params = {"base": base}
+    if symbols:
+        params["symbols"] = symbols
+
+    try:
+        endpoint = f"{FRANKFURTER_API_URL}/latest"
+        if rate_date:
+            endpoint = f"{FRANKFURTER_API_URL}/{rate_date}"
+
+        raw_text = fetch_json(endpoint, params)
+        rate_data = json.loads(raw_text)
+        rates = rate_data.get("rates", {})
+
+        response_data = {
+            "base": rate_data.get("base", base),
+            "date": rate_data.get("date", rate_date or ""),
+            "rates": rates,
+        }
+
+        if amount is not None:
+            response_data["amount"] = amount
+            response_data["converted"] = {
+                currency: round(amount * float(rate), 6)
+                for currency, rate in rates.items()
+            }
+
+        return jsonify(response_data)
+    except requests.HTTPError as error:
+        return jsonify(error=f"Frankfurter HTTP {error.response.status_code}", details=error.response.text), 502
+    except requests.RequestException as error:
+        return jsonify(error=f"Frankfurter request failed: {error}"), 502
     except Exception as error:
         return jsonify(error=f"Server error: {error}"), 500
 
