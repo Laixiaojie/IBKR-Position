@@ -83,16 +83,26 @@
       width: min(100%, 430px);
       min-height: 100vh;
       margin: 0 auto;
-      padding: 18px 16px 28px;
+      padding: 92px 16px 28px;
       position: relative;
       overflow: hidden;
     }
 
     .topbar {
+      position: fixed;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(100%, 430px);
+      padding: 18px 16px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 18px;
+      z-index: 20;
+      background: linear-gradient(180deg, rgba(10, 13, 11, 0.96), rgb(3 54 20 / 78%));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(202, 255, 214, 0.08);
     }
 
     .title {
@@ -358,6 +368,75 @@
       display: none;
     }
 
+    .flex-panel-collapse-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .flex-panel-collapse-header .collapse-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+    }
+
+    .collapse-chevron {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      border: 1px solid rgba(202, 255, 214, 0.14);
+      background: rgba(5, 8, 6, 0.42);
+      display: grid;
+      place-items: center;
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+      flex-shrink: 0;
+    }
+
+    .collapse-chevron svg {
+      width: 12px;
+      height: 12px;
+      stroke: var(--muted);
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      display: block;
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .flex-panel-collapse-header:hover .collapse-chevron {
+      border-color: rgba(86, 240, 138, 0.3);
+      background: rgba(86, 240, 138, 0.06);
+    }
+
+    .flex-panel-body {
+      display: grid;
+      grid-template-rows: 1fr;
+      transition: grid-template-rows 0.32s cubic-bezier(0.4, 0, 0.2, 1),
+                  opacity 0.28s ease,
+                  margin-top 0.28s ease;
+      overflow: hidden;
+      margin-top: 12px;
+      opacity: 1;
+    }
+
+    .flex-panel-body.collapsed {
+      grid-template-rows: 0fr;
+      margin-top: 0;
+      opacity: 0;
+    }
+
+    .flex-panel-body-inner {
+      overflow: hidden;
+      display: grid;
+      gap: 10px;
+    }
+
     .flex-panel form {
       display: grid;
       gap: 10px;
@@ -402,11 +481,29 @@
       font-size: 14px;
       font-weight: 900;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
     }
 
     .fetch-button:disabled {
       cursor: wait;
       opacity: 0.68;
+    }
+
+    @keyframes btn-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .btn-spinner {
+      width: 15px;
+      height: 15px;
+      border: 2px solid rgba(7, 16, 8, 0.3);
+      border-top-color: #071008;
+      border-radius: 50%;
+      animation: btn-spin 0.7s linear infinite;
+      flex-shrink: 0;
     }
 
     .refresh-button {
@@ -789,51 +886,8 @@
       </div>
     </section>
 
-
-    <section
-      class="flex-panel flex-panel-top"
-      :class="{ 'has-saved': hasSavedCredentials }"
-      aria-label="Interactive Brokers Flex 查询"
-    >
-      <form v-if="!hasSavedCredentials" @submit.prevent="submitCredentials">
-        <div class="field">
-          <label for="token">Flex Token</label>
-          <input
-            id="token"
-            v-model.trim="form.token"
-            name="token"
-            type="password"
-            autocomplete="off"
-            placeholder="输入 t 参数"
-          >
-        </div>
-        <div class="field">
-          <label for="queryId">Query ID</label>
-          <input
-            id="queryId"
-            v-model.trim="form.queryId"
-            name="queryId"
-            inputmode="numeric"
-            autocomplete="off"
-            placeholder="输入 q 参数"
-          >
-        </div>
-        <button class="fetch-button" type="submit" :disabled="isLoading">同步 IBKR 持仓</button>
-      </form>
-      <button
-        v-else
-        class="fetch-button refresh-button"
-        type="button"
-        :disabled="isLoading"
-        @click="refreshHoldings"
-      >刷新持仓</button>
-      <div class="api-status" :class="statusType">{{ statusText }}</div>
-      <pre v-show="rawText" class="raw-box">{{ rawText }}</pre>
-    </section>
-
-
     <div class="section-head">
-      <h2>持仓明细</h2>
+      <h2>Position</h2>
     </div>
 
     <section class="grid" aria-label="股票卡片">
@@ -920,53 +974,82 @@
 
     <section
       class="flex-panel flex-panel-bottom"
-      :class="{ 'has-saved': hasSavedCredentials }"
       aria-label="Interactive Brokers Flex query"
     >
-      <form v-if="!hasSavedCredentials" @submit.prevent="submitCredentials">
-        <div class="field">
-          <label for="tokenBottom">Flex Token</label>
-          <input
-            id="tokenBottom"
-            v-model.trim="form.token"
-            name="token"
-            type="password"
-            autocomplete="off"
-            placeholder="Token"
+      <div
+        class="flex-panel-collapse-header"
+        role="button"
+        :aria-expanded="!formCollapsed"
+        aria-controls="flex-form-body"
+        @click="toggleForm"
+      >
+        <span class="collapse-title">FLEX TOKEN 设置</span>
+        <span class="collapse-chevron" :style="{ transform: formCollapsed ? 'rotate(0deg)' : 'rotate(180deg)' }">
+          <svg viewBox="0 0 12 12"><polyline points="2,8 6,4 10,8"/></svg>
+        </span>
+      </div>
+      <div
+        id="flex-form-body"
+        class="flex-panel-body"
+        :class="{ collapsed: formCollapsed }"
+      >
+        <div class="flex-panel-body-inner">
+          <div class="field">
+            <label for="tokenBottom">Flex Token</label>
+            <input
+              id="tokenBottom"
+              v-model.trim="form.token"
+              name="token"
+              type="password"
+              autocomplete="off"
+              placeholder="输入 t 参数"
+            >
+          </div>
+          <div class="field">
+            <label for="queryIdBottom">Query ID</label>
+            <input
+              id="queryIdBottom"
+              v-model.trim="form.queryId"
+              name="queryId"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="输入 q 参数"
+            >
+          </div>
+          <div class="field">
+            <label for="queryIdBottom">Cost Rate</label>
+            <input
+              id="queryIdBottom"
+              v-model.trim="costFxRate"
+              name="costRate"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="请输入汇率成本"
+            >
+          </div>
+          <button
+            v-if="hasSavedCredentials"
+            class="fetch-button refresh-button"
+            type="button"
+            :disabled="isLoading"
+            @click="refreshHoldings"
           >
-        </div>
-        <div class="field">
-          <label for="queryIdBottom">Query ID</label>
-          <input
-            id="queryIdBottom"
-            v-model.trim="form.queryId"
-            name="queryId"
-            inputmode="numeric"
-            autocomplete="off"
-            placeholder="Query ID"
+            <span v-if="isLoading" class="btn-spinner"></span>
+            {{ isLoading ? '刷新中...' : '刷新持仓' }}
+          </button>
+          <button
+            v-else
+            class="fetch-button"
+            type="button"
+            :disabled="isLoading || !form.token || !form.queryId"
+            @click="submitCredentials"
           >
+            <span v-if="isLoading" class="btn-spinner"></span>
+            {{ isLoading ? '同步中...' : '同步 IBKR 持仓' }}
+          </button>
         </div>
-        <button class="fetch-button" type="submit" :disabled="isLoading">同步 IBKR 持仓</button>
-      </form>
-      <button
-        v-else
-        class="fetch-button refresh-button"
-        type="button"
-        :disabled="isLoading"
-        @click="refreshHoldings"
-      >刷新持仓</button>
-      <div class="api-status" :class="statusType">{{ statusText }}</div>
-      <pre v-show="rawText" class="raw-box">{{ rawText }}</pre>
+      </div>
     </section>
-
-    <div v-if="hasSavedCredentials" class="bottom-actions">
-      <button
-        class="fetch-button refresh-button"
-        type="button"
-        :disabled="isLoading"
-        @click="refreshHoldings"
-      >刷新持仓</button>
-    </div>
   </main>
 
   <script>
@@ -982,9 +1065,10 @@
           },
           hasSavedCredentials: false,
           isLoading: false,
-          statusText: "等待输入 Flex Token 和 Query ID。",
+          statusText: "",
           statusType: "",
           rawText: "",
+          formCollapsed: false,
           fxRate: null,
           fxDate: "",
           // 成本汇率
@@ -1089,6 +1173,7 @@
           this.fxRate = null;
           this.fxDate = "";
         });
+        this.costFxRate = Number(localStorage.getItem('costFxRate') || 7.25) 
       },
       methods: {
         getSavedCredentials() {
@@ -1244,6 +1329,8 @@
           const token = String(saved.token || "").trim();
           const queryId = String(saved.queryId || "").trim();
 
+          localStorage.setItem('costFxRate', this.costFxRate)
+
           if (!token || !queryId) {
             this.hasSavedCredentials = false;
             this.setStatus("本地没有可用的 Flex Token 和 Query ID。", "error");
@@ -1271,6 +1358,9 @@
           if (responseData?.details || responseData?.sendResponse) {
             this.rawText = responseData.details || responseData.sendResponse;
           }
+        },
+        toggleForm() {
+          this.formCollapsed = !this.formCollapsed;
         }
       }
     }).mount("#app");
