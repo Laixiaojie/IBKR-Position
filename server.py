@@ -14,7 +14,8 @@ GET_STATEMENT_URL = "https://ndcdyn.interactivebrokers.com/AccountManagement/Fle
 # 获取汇率
 FRANKFURTER_API_URL = "https://api.frankfurter.dev/v1"
 
-app = Flask(__name__, static_folder=str(BASE_DIR), static_url_path="")
+DIST_DIR = BASE_DIR / "dist"
+app = Flask(__name__, static_folder=str(DIST_DIR), static_url_path="")
 
 
 def fetch_text(url, params):
@@ -207,7 +208,7 @@ def flex_date_range():
 
 @app.get("/")
 def index():
-    return send_from_directory(BASE_DIR, "index.html")
+    return send_from_directory(DIST_DIR, "index.html")
 
 
 @app.post("/api/flex-statement")
