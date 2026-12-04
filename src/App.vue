@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import PortfolioSummary from "./components/PortfolioSummary.vue";
 import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
@@ -64,7 +64,19 @@ async function skipLogin() {
   await closeAccount();
 }
 
-async function sync(credentials, costRate) {
+async function saveSettings(credentials, costRate) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(credentials));
+    localStorage.setItem("costFxRate", costRate);
+    saved.value = credentials;
+    costFxRate.value = costRate;
+    await closeAccount();
+  } catch {
+    error.value = "保存失败，请检查浏览器是否允许本地存储。";
+  }
+}
+
+async function sync(credentials) {
   if (busy.value) return;
   busy.value = true;
   error.value = "";
@@ -79,13 +91,6 @@ async function sync(credentials, costRate) {
       throw new Error(details.error || `HTTP ${response.status}`);
     }
     const data = await response.json();
-    if (costRate !== undefined) {
-      localStorage.setItem(storageKey, JSON.stringify(credentials));
-      localStorage.setItem("costFxRate", costRate);
-      saved.value = credentials;
-      costFxRate.value = costRate;
-      await closeAccount();
-    }
     demo.value = false;
     report.value = data;
     loadExchangeRate();
@@ -96,15 +101,12 @@ async function sync(credentials, costRate) {
   }
 }
 
-onMounted(() => {
-  if (hasCredentials.value) sync(saved.value);
-});
 </script>
 
 <template>
   <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials"
     :cost-rate="costFxRate" :busy="busy" :error="error"
-    @submit="sync" @cancel="closeAccount" @skip="skipLogin" />
+    @submit="saveSettings" @cancel="closeAccount" @skip="skipLogin" />
   <main class="phone" aria-label="股票持仓页面">
     <header class="topbar">
       <div class="title">
@@ -116,13 +118,12 @@ onMounted(() => {
       </button>
     </header>
     <div class="report-tools">
-      <span v-if="demo" class="demo-label">模拟数据</span>
       <p v-if="error && !loginOpen" role="alert">{{ error }}</p>
-      <button v-if="!demo" type="button" :disabled="busy" @click="sync(saved)">{{ busy ? '同步中…' : '刷新持仓' }}</button>
     </div>
+    <PortfolioSummary :holdings="sortedHoldings" :cash-balances="report?.cashBalances || []"
+      :fx-rate="fxRate" :cost-fx-rate="costFxRate" :ready="Boolean(report)"
+      :can-refresh="Boolean(saved.token)" :busy="busy" @refresh="hasCredentials ? sync(saved) : openAccount()" />
     <template v-if="report">
-      <PortfolioSummary :holdings="sortedHoldings" :cash-balances="report.cashBalances"
-        :fx-rate="fxRate" :cost-fx-rate="costFxRate" />
       <HoldingsGrid :holdings="sortedHoldings" :cash-balances="report.cashBalances" />
       <TradeRecords :trades="report.trades" />
     </template>

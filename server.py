@@ -87,26 +87,31 @@ def parse_statement_sections(statement_text):
         "trades": [],
     }
     section_headers = {
-        "CurrencyPrimary|NetCashBalanceSLB|NetCashBalanceSLBSecurities|NetCashBalanceSLBCommodities": "cashBalances",
-        "Symbol|Quantity|MarkPrice|PositionValue|CostBasisPrice|CostBasisMoney|Weight": "holdings",
-        "Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity": "trades",
-        "Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity|IBCommission|Proceeds|Weight": "trades",
+        "cashBalances": {"CurrencyPrimary", "NetCashBalanceSLB"},
+        "holdings": {"Symbol", "Quantity", "PositionValue"},
+        "trades": {"Buy/Sell", "Symbol", "TradePrice"},
     }
     current_section = ""
+    headers = []
 
     for line in lines:
-        section = section_headers.get(line)
+        values = [value.strip() for value in line.split("|")]
+        fields = set(values)
+        section = next(
+            (name for name, required in section_headers.items() if required <= fields),
+            None,
+        )
 
         if section:
             current_section = section
-            sections[current_section].append(line)
+            headers = values
         elif current_section:
-            sections[current_section].append(line)
+            sections[current_section].append(dict(zip(headers, values)))
 
     return {
-        "cashBalances": parse_cash_balances(parse_rows(sections["cashBalances"])),
-        "holdings": parse_holdings(parse_rows(sections["holdings"])),
-        "trades": parse_trades(parse_rows(sections["trades"])),
+        "cashBalances": parse_cash_balances(sections["cashBalances"]),
+        "holdings": parse_holdings(sections["holdings"]),
+        "trades": parse_trades(sections["trades"]),
     }
 
 
@@ -142,6 +147,7 @@ def parse_holdings(rows):
                 "positionValue": parse_number(row.get("PositionValue")),
                 "costBasisPrice": parse_number(row.get("CostBasisPrice")),
                 "costBasisMoney": parse_number(row.get("CostBasisMoney")),
+                "fifoPnlUnrealized": parse_number(row.get("FifoPnlUnrealized")),
                 "weight": parse_number(row.get("Weight")),
             }
         )

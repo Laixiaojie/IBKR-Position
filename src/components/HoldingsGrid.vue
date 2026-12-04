@@ -34,6 +34,13 @@ let dragPointer = null;
 let dragStartX = 0;
 let dragStartScroll = 0;
 
+function loopOffset(value) {
+  const element = track.value;
+  if (!looping.value || !element?.firstElementChild) return value;
+  const cycle = (element.firstElementChild.getBoundingClientRect().width + 12) * positions.value.length;
+  return cycle > 0 ? ((value % cycle) + cycle) % cycle : value;
+}
+
 function animate(time) {
   const elapsed = lastTime ? Math.min(time - lastTime, 50) : 0;
   lastTime = time;
@@ -41,8 +48,7 @@ function animate(time) {
   if (element && looping.value && !touching.value && !hovering.value && visible &&
       !motion.matches && !document.hidden && !document.querySelector('dialog[open]') &&
       !element.matches(":focus-visible")) {
-    const cycle = (element.firstElementChild.getBoundingClientRect().width + 12) * positions.value.length;
-    offset = (offset + elapsed * 0.018) % cycle;
+    offset = loopOffset(offset + elapsed * 0.018);
     element.scrollLeft = offset;
   }
   frame = requestAnimationFrame(animate);
@@ -82,7 +88,8 @@ function startDrag(event) {
 
 function drag(event) {
   if (event.pointerId !== dragPointer) return;
-  track.value.scrollLeft = dragStartScroll + dragStartX - event.clientX;
+  // Wrap before assigning scrollLeft: the browser clamps negative values at zero.
+  track.value.scrollLeft = loopOffset(dragStartScroll + dragStartX - event.clientX);
   offset = track.value.scrollLeft;
 }
 
@@ -104,10 +111,18 @@ function trackScroll() {
 
 function weightStyle(holding) {
   const weight = Math.max(0, Math.min(1, Number(holding.weight) || 0));
-  return { "--weight": `${weight * 100}%` };
+  return {
+    "--weight": `${weight * 100}%`,
+    "--value-inset": weight < .16 ? "44px" : "0px",
+    "--change-gap": weight >= .08 && weight < .28 ? `${weight * 210 - 8}px` : "6px"
+  };
 }
 
 function profitAmount(holding) {
+  const reported = holding.fifoPnlUnrealized;
+  if (reported !== null && reported !== undefined && reported !== "" && Number.isFinite(Number(reported))) {
+    return Number(reported);
+  }
   return (Number(holding.positionValue) || 0) - (Number(holding.costBasisMoney) || 0);
 }
 
@@ -142,7 +157,7 @@ function formatSignedCurrency(amount) {
       <div class="allocation-fill" aria-hidden="true"></div>
       <div class="allocation-ticks" aria-hidden="true"></div>
       <div class="holding-content">
-        <h3 class="stock-symbol">{{ holding.symbol }}</h3>
+        <h3 class="stock-symbol" :class="{ 'long-symbol': holding.symbol.length > 4 }">{{ holding.symbol }}</h3>
         <div v-if="holding.isCash" class="stock-price">Cash balance</div>
         <div v-else class="holding-quantity">{{ formatNumber(holding.quantity) }} 股</div>
       </div>
@@ -179,38 +194,47 @@ function formatSignedCurrency(amount) {
   box-shadow: none;
   background: #142019;
   isolation: isolate;
+  container-type: inline-size;
   --label-bottom: clamp(4px, var(--weight), calc(100% - 20px));
 }
 .position-carousel .cash-position {
-  --change: var(--gold);
-  background: linear-gradient(180deg, rgba(4, 12, 8, .1), rgba(4, 12, 8, .25)), url('/images/cash-banknote-portrait.png') center / cover;
+  background: linear-gradient(180deg, rgba(10, 20, 14, .38) 0%, rgba(10, 20, 14, .42) 45%, rgba(10, 20, 14, .88) 100%), url('/images/cash-banknote-portrait.png') center / cover;
 }
 .cash-position .holding-value { text-shadow: 0 2px 8px #000; }
 .position-carousel .holding::after {
   display: block;
-  inset: 12px 5px 12px auto;
+  inset: 0 6px 0 auto;
   width: 7px;
   height: auto;
   border-radius: 0;
-  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .12) 0 1px, transparent 1px 10px);
+  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(239, 238, 224, .10) 9px 10px);
   opacity: 1;
   z-index: -1;
   pointer-events: none;
 }
 .allocation-ticks {
   position: absolute;
-  inset: 0 5px 0 auto;
+  inset: 0 6px 0 auto;
   width: 7px;
-  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(255, 255, 255, .55) 9px 10px);
+  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(239, 238, 224, .56) 9px 10px);
   mask-image: linear-gradient(to top, transparent calc(var(--label-bottom) - 25px), #000 calc(var(--label-bottom) + 9px), transparent calc(var(--label-bottom) + 43px));
   z-index: -1;
   pointer-events: none;
+}
+.allocation-ticks::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: calc(var(--label-bottom) + 9px);
+  width: 10px;
+  height: 1px;
+  background: rgba(239, 238, 224, .65);
 }
 .allocation-fill {
   position: absolute;
   inset: auto 0 0;
   height: var(--weight);
-  background: linear-gradient(0deg, color-mix(in srgb, var(--change) 20%, transparent), color-mix(in srgb, var(--change) 9%, transparent));
+  background: linear-gradient(0deg, rgba(137, 168, 145, .18), rgba(137, 168, 145, .08));
   z-index: -1;
 }
 .allocation-fill::before {
@@ -218,25 +242,34 @@ function formatSignedCurrency(amount) {
   position: absolute;
   inset: 0 0 auto;
   height: 1px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--change) 24%, transparent) 20%, color-mix(in srgb, var(--change) 24%, transparent) 80%, transparent);
+  background: linear-gradient(90deg, transparent, rgba(182, 202, 185, .22) 20%, rgba(182, 202, 185, .22) 80%, transparent);
 }
-.holding-content { padding: 16px 10px 14px; }
+.holding-content { padding: 18px 12px 14px; }
 .stock-symbol {
   margin: 0;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 27px;
+  font-size: clamp(22px, 18cqi, 26px);
   font-style: normal;
   line-height: 1.1;
   font-weight: 700;
-  letter-spacing: -.04em;
-  color: var(--text);
+  letter-spacing: -.025em;
+  color: #efeee0;
   overflow-wrap: anywhere;
 }
-.stock-symbol::first-letter { color: var(--gold); }
+.stock-symbol.long-symbol { font-size: clamp(18px, 15cqi, 22px); }
 .stock-price { margin-top: 7px; font-size: 10px; color: #a4b5a8; overflow-wrap: anywhere; }
-.holding-totals { position: absolute; left: 10px; right: 42px; bottom: 14px; }
-.holding-value { color: var(--text); font-size: 14px; font-weight: 750; letter-spacing: -.03em; overflow-wrap: anywhere; }
-.holding-change { margin-bottom: 7px; font-size: 11px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.holding-totals { position: absolute; left: 12px; right: 12px; bottom: 14px; }
+.holding-value {
+  margin-right: var(--value-inset);
+  color: #efeee0;
+  font-size: clamp(14px, 11.4cqi, 17px);
+  line-height: 1.2;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.holding-change { margin-bottom: var(--change-gap); font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .holding-quantity {
   margin-top: 7px;
   font-size: 11px;
@@ -246,17 +279,14 @@ function formatSignedCurrency(amount) {
 .allocation-label {
   position: absolute;
   bottom: var(--label-bottom);
-  right: 16px;
+  right: 22px;
   padding: 3px 0;
   text-align: center;
   font-size: 10px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--change);
+  color: #efeee0;
 }
 .position-carousel:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 .empty-position { color: var(--muted); padding: 20px 0; font-size: 13px; }
-@media (prefers-reduced-motion: reduce) {
-  .holding[aria-hidden="true"] { display: none; }
-}
 </style>

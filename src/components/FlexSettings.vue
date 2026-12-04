@@ -44,7 +44,7 @@ function submit() {
         <button type="button" class="skip-button" :disabled="busy" @click="$emit('skip')">skip</button>
       </header>
       <h1 id="access-title">{{ editing ? '账户凭据' : '登录持仓面板' }}</h1>
-      <p class="access-note">{{ editing ? '修改后保存，即可用新凭据同步持仓。' : '使用 IBKR Flex Token 和 Query ID 连接你的报表。' }}</p>
+      <p class="access-note">保存账户凭据和成本汇率后，点击资产卡片右上角的刷新按钮同步持仓。</p>
       <form @submit.prevent="submit">
         <div class="field">
           <label for="flex-token">Flex Token</label>
@@ -59,13 +59,13 @@ function submit() {
           <input id="flex-query" v-model.trim="queryId" :disabled="busy" required inputmode="numeric"
             autocomplete="off" placeholder="输入查询模板 ID">
         </div>
-        <div v-if="editing" class="field">
+        <div class="field">
           <label for="cost-rate">成本汇率 · USD/CNY</label>
-          <input id="cost-rate" v-model.trim="rate" :disabled="busy" inputmode="decimal" required>
+          <input id="cost-rate" v-model="rate" type="number" min="0.0001" step="any" :disabled="busy" inputmode="decimal" required>
         </div>
         <p v-if="error" role="alert" class="access-error">{{ error }}</p>
         <button type="submit" class="access-submit" :disabled="busy || !token || !queryId">
-          {{ busy ? '正在同步…' : editing ? '保存并同步' : '登录并同步' }}
+          保存
           <span aria-hidden="true">→</span>
         </button>
       </form>
