@@ -95,9 +95,9 @@ function submit() {
 .access-sheet {
   width: 100%;
   padding: clamp(24px, 6vw, 42px);
-  color: #182d23;
-  background: #f1f0e6;
-  border-top: 5px solid #bdcc96;
+  color: var(--dialog-ink);
+  background: var(--dialog-bg);
+  border-top: 5px solid var(--dialog-accent);
   box-shadow: 0 22px 80px #0006;
 }
 .access-brand {
@@ -106,7 +106,7 @@ function submit() {
   justify-content: space-between;
   min-height: 44px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #b5bcaa;
+  border-bottom: 1px solid var(--dialog-line);
   gap: 12px;
   font: italic 23px Georgia, serif;
 }
@@ -114,7 +114,7 @@ function submit() {
   min-height: 44px;
   border: 0;
   background: transparent;
-  color: #315a41;
+  color: var(--dialog-accent);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -127,19 +127,20 @@ function submit() {
   font: 600 clamp(30px, 8vw, 42px)/1.15 Georgia, "Songti SC", SimSun, serif;
   letter-spacing: -.04em;
 }
-.access-note { margin: 0 0 32px; color: #4f6153; font-size: 13px; line-height: 1.7; }
-.dialog-language { border: 0; background: transparent; color: #315a41; padding: 8px 0; margin: -16px 0 16px; min-height: 44px; cursor: pointer; }
+.access-note { margin: 0 0 32px; color: var(--dialog-muted); font-size: 13px; line-height: 1.7; }
+.dialog-language { border: 0; background: transparent; color: var(--dialog-accent); padding: 8px 0; margin: -16px 0 16px; min-height: 44px; cursor: pointer; }
 form { display: grid; gap: 20px; }
-.field label { color: #385441; font: 600 13px/1.5 "Courier New", "Microsoft YaHei", monospace; }
+.field label { color: var(--dialog-muted); font: 600 13px/1.5 "Courier New", "Microsoft YaHei", monospace; }
 .field input {
-  border: 1px solid #b8c2ae;
+  border: 1px solid var(--input-border);
   border-radius: 3px;
-  background: #fbfbf4;
-  color: #172c20;
+  background: var(--input-bg);
+  color: var(--dialog-ink);
   height: 46px;
   font-size: 16px;
 }
-.field input:focus { border-color: #346942; box-shadow: 0 0 0 2px #546e4626; }
+.field input:focus { border-color: var(--dialog-accent); box-shadow: 0 0 0 2px #546e4626; }
+.field input::placeholder { color: var(--dialog-muted); opacity: 1; }
 .token-input { position: relative; }
 .token-input input { padding-right: 58px; }
 .token-input button { position: absolute; right: 3px; top: 1px; padding-inline: 10px; }
@@ -152,15 +153,15 @@ form { display: grid; gap: 20px; }
   padding: 0 16px;
   border: 0;
   border-radius: 3px;
-  background: #1a432e;
-  color: #f5f6eb;
+  background: var(--button-bg);
+  color: var(--button-ink);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 .access-submit span { font-size: 22px; }
-.access-submit:enabled:hover { background: #295c3f; }
+.access-submit:enabled:hover { background: var(--button-hover); }
 .access-submit:disabled { opacity: .58; cursor: default; }
-.access-error { color: #982e27; font-size: 13px; overflow-wrap: anywhere; margin: 0; }
-button:focus-visible { outline: 2px solid #457247; outline-offset: 3px; }
+.access-error { color: var(--red); font-size: 13px; overflow-wrap: anywhere; margin: 0; }
+button:focus-visible { outline: 2px solid var(--dialog-accent); outline-offset: 3px; }
 </style>

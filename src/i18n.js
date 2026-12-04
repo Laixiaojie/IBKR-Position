@@ -4,6 +4,7 @@ let initialLanguage = "zh";
 try { initialLanguage = localStorage.getItem("totalview.language") === "en" ? "en" : "zh"; } catch {}
 export const language = ref(initialLanguage);
 const messages = {
+  darkMode: ["切换深色模式", "Switch to dark mode"], lightMode: ["切换浅色模式", "Switch to light mode"],
   title: ["资产手记", "Asset journal"], subtitle: ["你的投资，一目了然", "Your portfolio, in perspective"],
   account: ["账户设置", "Account settings"], overview: ["资产总览", "Portfolio overview"],
   asOf: ["截至", "As of"], demo: ["示例组合", "Demo portfolio"], equity: ["净资产", "Net equity"],

@@ -75,33 +75,33 @@ const cnyProfit = computed(() =>
 <style scoped>
 .portfolio-overview {
   padding: 16px 20px 20px;
-  border: 1px solid #bccbb7;
+  border: 1px solid var(--overview-border);
   border-radius: 16px;
-  background: #dfe9d5;
-  color: #233f31;
+  background: var(--overview-bg);
+  color: var(--overview-ink);
   font-variant-numeric: tabular-nums;
   container-type: inline-size;
 }
 .overview-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
 .report-date { display: flex; gap: 8px; font-size: 12px; letter-spacing: .035em; }
-.report-date > span:first-child { color: #526a56; }
+.report-date > span:first-child { color: var(--overview-muted); }
 .overview-actions { display: flex; margin-right: -10px; }
-.overview-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #47634d; cursor: pointer; }
-.overview-button:enabled:hover { background: #cadbc0; color: #233f31; }
+.overview-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--overview-muted); cursor: pointer; }
+.overview-button:enabled:hover { background: var(--overview-hover); color: var(--overview-ink); }
 .overview-button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
 .overview-button:disabled { opacity: .5; cursor: wait; }
 .overview-button svg { width: 19px; height: 19px; }
 .equity-block { padding: 16px 0 25px; }
-.equity-block h2 { display: flex; align-items: baseline; gap: 9px; margin: 0 0 10px; font-size: 13px; font-weight: 500; color: #3c5744; }
-.equity-block h2 span { color: #65633d; font-size: 10px; letter-spacing: .08em; }
+.equity-block h2 { display: flex; align-items: baseline; gap: 9px; margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--overview-muted); }
+.equity-block h2 span { color: var(--overview-accent); font-size: 10px; letter-spacing: .08em; }
 .equity-value { font: 600 clamp(27px, 11.7cqi, 43px)/1.1 Georgia, serif; letter-spacing: -.035em; overflow-wrap: anywhere; }
-.overview-fx { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin: 0; padding-top: 18px; border-top: 1px solid #a8bca180; }
-.overview-fx dt { color: #49624e; font-size: 11px; margin-bottom: 8px; }
-.overview-fx dt span { margin-left: 4px; font-size: 9px; color: #526a56; }
+.overview-fx { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin: 0; padding-top: 18px; border-top: 1px solid var(--overview-divider); }
+.overview-fx dt { color: var(--overview-muted); font-size: 11px; margin-bottom: 8px; }
+.overview-fx dt span { margin-left: 4px; font-size: 9px; color: var(--overview-muted); }
 .overview-fx dd { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.preview-label { margin-left: auto; color: #586b50; font-size: 10px; font-weight: 400; }
+.preview-label { margin-left: auto; color: var(--overview-muted); font-size: 10px; font-weight: 400; }
 .fx-profit { text-align: right; }
-.fx-cost { margin-top: 7px; font-size: 10px; color: #526a56; }
+.fx-cost { margin-top: 7px; font-size: 10px; color: var(--overview-muted); }
 .spinning { animation: refresh-spin 1s linear infinite; }
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinning { animation: none; } }

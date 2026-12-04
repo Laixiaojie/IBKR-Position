@@ -215,33 +215,33 @@ function formatSignedCurrency(amount) {
   color: var(--ink);
   isolation: isolate;
   container-type: inline-size;
-  --paper: #e7eddf;
-  --paper-edge: #cbd5c3;
-  --ink: #263d32;
-  --green: #286641;
-  --red: #a4463a;
+  --paper: var(--holding-paper);
+  --paper-edge: var(--holding-border);
+  --ink: var(--holding-ink);
+  --green: var(--holding-green);
+  --red: var(--holding-red);
   --change: var(--ink);
-  --water-rgb: 88, 124, 83;
+  --water-rgb: var(--holding-water);
   --scale-inset: 7px;
   --label-bottom: clamp(0px, var(--weight), calc(100% - 20px));
 }
 .position-carousel .holding.up { --change: var(--green); }
 .position-carousel .holding.down {
-  --paper: #f1e3dc;
-  --paper-edge: #ddc9be;
-  --water-rgb: 156, 98, 79;
+  --paper: var(--loss-paper);
+  --paper-edge: var(--loss-border);
+  --water-rgb: var(--loss-water);
   --change: var(--red);
 }
 .position-carousel .holding.neutral {
-  --paper: #eeece3;
-  --paper-edge: #d7d4c7;
+  --paper: var(--neutral-paper);
+  --paper-edge: var(--neutral-border);
 }
 .position-carousel .cash-position {
   --paper: #e2c780;
-  --paper-edge: #ba9950;
-  --ink: #523c18;
+  --paper-edge: var(--gold-border);
+  --ink: var(--gold-ink);
   --water-rgb: 139, 103, 38;
-  background: linear-gradient(125deg, #d6b66e 0%, #f2dfaa 29%, #e6cc8a 48%, #f5e5b9 68%, #d8b86d 100%);
+  background: var(--gold-surface);
 }
 .position-carousel .holding::before {
   content: "";
@@ -258,29 +258,29 @@ function formatSignedCurrency(amount) {
 }
 .position-carousel .cash-position::before {
   inset: 4px;
-  border: 1px solid rgba(137, 99, 28, .32);
+  border: 1px solid var(--gold-inner-border);
   border-radius: 12px;
   background-image: repeating-linear-gradient(0deg, rgba(255, 248, 215, .07) 0 .5px, transparent .5px 3px);
   background-size: 100% 100%;
 }
 .position-carousel .holding:not(.cash-position)::before {
   background-image:
-    repeating-radial-gradient(ellipse at 125% 62%, transparent 0 11px, rgba(var(--water-rgb), .16) 11px 11.7px, rgba(255, 255, 255, .28) 11.7px 12.4px, transparent 12.4px 22px),
+    repeating-radial-gradient(ellipse at 125% 62%, transparent 0 11px, rgba(var(--water-rgb), .16) 11px 11.7px, rgba(255, 255, 255, var(--texture-highlight)) 11.7px 12.4px, transparent 12.4px 22px),
     repeating-linear-gradient(135deg, transparent 0 4px, rgba(var(--water-rgb), .045) 4px 4.6px, transparent 4.6px 8px),
-    linear-gradient(145deg, rgba(255, 255, 255, .32), transparent 48%, rgba(var(--water-rgb), .035));
+    linear-gradient(145deg, rgba(255, 255, 255, var(--texture-shine)), transparent 48%, rgba(var(--water-rgb), .035));
   background-size: 100% 100%;
   background-position: center;
   mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .15), #000 32%, #000 68%, rgba(0, 0, 0, .2));
 }
-.cash-position .stock-symbol { letter-spacing: .035em; text-shadow: 0 1px 0 #fff4d3; }
-.cash-position .stock-price { color: #6b5429; }
+.cash-position .stock-symbol { letter-spacing: .035em; text-shadow: 0 1px 0 var(--gold-emboss); }
+.cash-position .stock-price { color: var(--gold-muted); }
 .position-carousel .holding::after {
   display: block;
   inset: 0 var(--scale-inset) 0 auto;
   width: 6px;
   height: auto;
   border-radius: 0;
-  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(45, 64, 48, .14) 9px 10px);
+  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(var(--tick-rgb), .14) 9px 10px);
   mask-image: linear-gradient(to top, #000 calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) + 21px), #000 calc(var(--label-bottom) + 21px));
   opacity: 1;
   z-index: -1;
@@ -290,7 +290,7 @@ function formatSignedCurrency(amount) {
   position: absolute;
   inset: 0 var(--scale-inset) 0 auto;
   width: 9px;
-  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(45, 64, 48, .48) 9px 10px);
+  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(var(--tick-rgb), .48) 9px 10px);
   mask-image: linear-gradient(to top, transparent calc(var(--label-bottom) - 25px), #000 calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) + 21px), #000 calc(var(--label-bottom) + 21px), transparent calc(var(--label-bottom) + 43px));
   z-index: -1;
   pointer-events: none;
@@ -322,7 +322,7 @@ function formatSignedCurrency(amount) {
   overflow-wrap: anywhere;
 }
 .stock-symbol.long-symbol { font-size: clamp(18px, 15cqi, 22px); }
-.stock-price { margin-top: 7px; font-size: 10px; color: #5a6859; overflow-wrap: anywhere; }
+.stock-price { margin-top: 7px; font-size: 10px; color: var(--holding-muted); overflow-wrap: anywhere; }
 .holding-totals { display: contents; }
 .holding-value {
   position: absolute;
@@ -342,7 +342,7 @@ function formatSignedCurrency(amount) {
   margin-top: 7px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  color: #5a6859;
+  color: var(--holding-muted);
 }
 .allocation-label {
   position: absolute;

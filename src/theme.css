@@ -1,0 +1,118 @@
+:root {
+  --overview-bg: #dfe9d5;
+  --overview-border: #bccbb7;
+  --overview-ink: #233f31;
+  --overview-muted: #526a56;
+  --overview-hover: #cadbc0;
+  --overview-divider: #a8bca180;
+  --overview-accent: #65633d;
+  --holding-paper: #e7eddf;
+  --holding-border: #cbd5c3;
+  --holding-ink: #263d32;
+  --holding-muted: #5a6859;
+  --holding-green: #286641;
+  --holding-red: #a4463a;
+  --holding-water: 88, 124, 83;
+  --loss-paper: #f1e3dc;
+  --loss-border: #ddc9be;
+  --loss-water: 156, 98, 79;
+  --neutral-paper: #eeece3;
+  --neutral-border: #d7d4c7;
+  --tick-rgb: 45, 64, 48;
+  --texture-highlight: .28;
+  --texture-shine: .32;
+  --gold-surface: linear-gradient(125deg, #d6b66e 0%, #f2dfaa 29%, #e6cc8a 48%, #f5e5b9 68%, #d8b86d 100%);
+  --gold-border: #ba9950;
+  --gold-ink: #523c18;
+  --gold-muted: #6b5429;
+  --gold-emboss: #fff4d3;
+  --gold-inner-border: rgba(137, 99, 28, .32);
+  --dialog-bg: #f1f0e6;
+  --dialog-ink: #182d23;
+  --dialog-muted: #4f6153;
+  --dialog-line: #b5bcaa;
+  --dialog-accent: #315a41;
+  --input-bg: #fbfbf4;
+  --input-border: #b8c2ae;
+  --button-bg: #1a432e;
+  --button-ink: #f5f6eb;
+  --button-hover: #295c3f;
+}
+
+:root[data-theme="dark"] {
+  --bg: #181e1e;
+  --panel: #222a29;
+  --panel-2: #29332f;
+  --text: #e8e9df;
+  --muted: #a8b4a9;
+  --line: #3a4640;
+  --green: #93c9a4;
+  --red: #e7a397;
+  --overview-bg: #2c3b33;
+  --overview-border: #4b5d4e;
+  --overview-ink: #edf0df;
+  --overview-muted: #b7c6b5;
+  --overview-hover: #3c5042;
+  --overview-divider: #71856b55;
+  --overview-accent: #d5c79c;
+  --holding-paper: #293b32;
+  --holding-border: #465c4a;
+  --holding-ink: #e8ecdf;
+  --holding-muted: #b5c2b4;
+  --holding-green: #a0d4ad;
+  --holding-red: #efb0a2;
+  --holding-water: 149, 180, 145;
+  --loss-paper: #40312f;
+  --loss-border: #654c43;
+  --loss-water: 189, 145, 128;
+  --neutral-paper: #353a35;
+  --neutral-border: #535b4f;
+  --tick-rgb: 220, 228, 207;
+  --texture-highlight: .055;
+  --texture-shine: .045;
+  --gold-surface: linear-gradient(125deg, #51432c, #716039 29%, #5d4d2e 48%, #78673e 68%, #51432c);
+  --gold-border: #9d8550;
+  --gold-ink: #fff0c8;
+  --gold-muted: #e1d1a7;
+  --gold-emboss: #312912;
+  --gold-inner-border: #d9b96950;
+  --dialog-bg: #252e29;
+  --dialog-ink: #e8ecdf;
+  --dialog-muted: #b6c4b3;
+  --dialog-line: #54604f;
+  --dialog-accent: #bbd0ac;
+  --input-bg: #1c2520;
+  --input-border: #596750;
+  --button-bg: #b7cda0;
+  --button-ink: #213421;
+  --button-hover: #c9ddb3;
+}
+
+.theme-button { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: #47634d; cursor: pointer; }
+.theme-button svg { width: 19px; height: 19px; }
+.theme-button:hover { background: #e4e9db; }
+.header-actions { gap: 2px; }
+.title { min-width: 0; }
+@media (max-width: 390px) {
+  .title h1 { font-size: 22px; }
+  .title p { font-size: 10px; max-width: 165px; line-height: 1.4; }
+}
+[data-theme="dark"] .topbar { background: #181e1ef5; border-color: var(--line); }
+[data-theme="dark"] .title p { color: var(--muted); }
+[data-theme="dark"] .brand-period { color: #d6a17e; }
+[data-theme="dark"] .language-button,
+[data-theme="dark"] .theme-button { color: #cad7c3; }
+[data-theme="dark"] .language-button:hover,
+[data-theme="dark"] .theme-button:hover { background: #344239; }
+[data-theme="dark"] .account-avatar { background: #bccca7; border-color: #6e8160; }
+[data-theme="dark"] .account-avatar:hover { background: #d1dfbe; }
+[data-theme="dark"] .trades-panel { background: var(--panel); }
+[data-theme="dark"] .trades-table th { background: #2d3830; }
+[data-theme="dark"] .trades-table td { border-color: var(--line); }
+[data-theme="dark"] .trade-side.buy { color: #b4dfbd; background: #334e3a; }
+[data-theme="dark"] .trade-side.sell { color: #f1baad; background: #543d36; }
+[data-theme="dark"] * { scrollbar-color: #5c715c #252e29; }
+[data-theme="dark"] *::-webkit-scrollbar-track { background: #252e29; }
+[data-theme="dark"] *::-webkit-scrollbar-thumb { background: #5c715c; border-color: #252e29; }
+[data-theme="dark"] button:focus-visible { outline-color: #afce91; }
+[data-theme="dark"] ::selection { color: #f1f4e7; background: #49674e; }

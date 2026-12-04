@@ -6,6 +6,7 @@ import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { sampleReport } from "./sampleReport.js";
 import { language, t, toggleLanguage } from "./i18n.js";
+import { theme, toggleTheme } from "./theme.js";
 
 const storageKey = "totalview.flexCredentials";
 const numbersHidden = ref(false);
@@ -117,6 +118,13 @@ async function sync(credentials) {
         <p>{{ t('subtitle') }}</p>
       </div>
       <div class="header-actions">
+        <button type="button" class="theme-button" :aria-label="t(theme === 'dark' ? 'lightMode' : 'darkMode')"
+          :title="t(theme === 'dark' ? 'lightMode' : 'darkMode')" :aria-pressed="theme === 'dark'" @click="toggleTheme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <template v-if="theme === 'dark'"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></template>
+            <path v-else d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z" />
+          </svg>
+        </button>
         <button type="button" class="language-button" :aria-label="language === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLanguage">{{ language === 'zh' ? 'EN' : '中' }}</button>
         <button ref="avatar" type="button" class="nav-dot account-avatar" :disabled="busy" :aria-label="t('account')" @click="openAccount">
           <svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
