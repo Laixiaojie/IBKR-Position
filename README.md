@@ -63,6 +63,16 @@ Symbol|Quantity|MarkPrice|PositionValue|CostBasisPrice|CostBasisMoney|Weight|Fif
 
 卡片优先显示 `fifoPnlUnrealized`；缺失或无效时，回退到 `positionValue - costBasisMoney`。IBKR 的成本、佣金处理和报表精度可能使原始盈亏与前端简单相减略有差别。FIFO 与佣金处理说明见 [IBKR Realized & Unrealized Performance Summary](https://www.ibkrguides.com/reportingreference/reportguide/realized_unrealizedperformancesummary_default.htm)。
 
+股票卡片左下角固定显示两行：最下方是带正负号的未实现盈亏金额，上方是未实现盈亏百分比。当前接口没有返回盈亏百分比字段，因此由前端计算：
+
+```text
+未实现盈亏金额 = fifoPnlUnrealized
+  缺失时回退为 PositionValue - CostBasisMoney
+未实现盈亏百分比 = 未实现盈亏金额 / abs(CostBasisMoney) × 100%
+```
+
+对成本为正的多头持仓，分母就是总成本；取绝对值可以避免负成本持仓的盈亏方向反转。例如成本 500、未实现盈亏 -125，对应 -25.0%。这是当前持仓相对成本的未实现收益率，不是日涨跌幅或年化收益率。成本缺失、无效或为零时百分比显示“—”；盈亏金额及其回退计算所需数据均不可用时，金额也显示“—”。USD 卡片只显示现金余额，不计算股票盈亏。右侧数字仍然是持仓占比，与盈亏百分比含义不同；标签跟随背景分隔线，位于线上方；右侧刻度在对应高度断开留空，百分比嵌入空位，与上下刻度的右端对齐，统一距卡片右边缘 7px，不避让左下角盈亏数字，仅在卡片顶部限制位置以避免裁切。
+
 当前占比有两个计算层级：
 
 - 后端 `holdings[].weight`：单项持仓市值 ÷ 全部持仓市值。

@@ -111,22 +111,31 @@ function trackScroll() {
 
 function weightStyle(holding) {
   const weight = Math.max(0, Math.min(1, Number(holding.weight) || 0));
-  return {
-    "--weight": `${weight * 100}%`,
-    "--value-inset": weight < .16 ? "44px" : "0px",
-    "--change-gap": weight >= .08 && weight < .28 ? `${weight * 210 - 8}px` : "6px"
-  };
+  return { "--weight": `${weight * 100}%` };
+}
+
+function validNumber(value) {
+  return value !== null && value !== undefined && String(value).trim() !== "" && Number.isFinite(Number(value));
 }
 
 function profitAmount(holding) {
   const reported = holding.fifoPnlUnrealized;
-  if (reported !== null && reported !== undefined && reported !== "" && Number.isFinite(Number(reported))) {
+  if (validNumber(reported)) {
     return Number(reported);
   }
-  return (Number(holding.positionValue) || 0) - (Number(holding.costBasisMoney) || 0);
+  return validNumber(holding.positionValue) && validNumber(holding.costBasisMoney)
+    ? Number(holding.positionValue) - Number(holding.costBasisMoney) : null;
+}
+
+function profitPercent(holding) {
+  const profit = profitAmount(holding);
+  if (profit === null || !validNumber(holding.costBasisMoney) || Number(holding.costBasisMoney) === 0) return "—";
+  const ratio = profit / Math.abs(Number(holding.costBasisMoney));
+  return (ratio >= 0 ? "+" : "") + formatPercent(ratio);
 }
 
 function formatSignedCurrency(amount) {
+  if (amount === null) return "—";
   return (amount >= 0 ? "+" : "") + formatCurrency(amount);
 }
 </script>
@@ -162,8 +171,8 @@ function formatSignedCurrency(amount) {
         <div v-else class="holding-quantity">{{ formatNumber(holding.quantity) }} 股</div>
       </div>
       <div class="holding-totals">
-        <div v-if="!holding.isCash" class="holding-change">{{ formatSignedCurrency(profitAmount(holding)) }}</div>
-        <div class="holding-value">{{ formatCurrency(holding.positionValue) }}</div>
+        <div v-if="!holding.isCash" class="holding-change" aria-label="未实现盈亏百分比">{{ profitPercent(holding) }}</div>
+        <div class="holding-value" :aria-label="holding.isCash ? '现金余额' : '未实现盈亏金额'">{{ holding.isCash ? formatCurrency(holding.positionValue) : formatSignedCurrency(profitAmount(holding)) }}</div>
       </div>
       <span class="allocation-label" :aria-label="`持仓占比 ${formatPercent(holding.weight)}`">{{ formatPercent(holding.weight) }}</span>
     </article>
@@ -195,7 +204,8 @@ function formatSignedCurrency(amount) {
   background: #142019;
   isolation: isolate;
   container-type: inline-size;
-  --label-bottom: clamp(4px, var(--weight), calc(100% - 20px));
+  --scale-inset: 7px;
+  --label-bottom: clamp(0px, var(--weight), calc(100% - 20px));
 }
 .position-carousel .cash-position {
   background: linear-gradient(180deg, rgba(10, 20, 14, .38) 0%, rgba(10, 20, 14, .42) 45%, rgba(10, 20, 14, .88) 100%), url('/images/cash-banknote-portrait.png') center / cover;
@@ -203,32 +213,24 @@ function formatSignedCurrency(amount) {
 .cash-position .holding-value { text-shadow: 0 2px 8px #000; }
 .position-carousel .holding::after {
   display: block;
-  inset: 0 6px 0 auto;
-  width: 7px;
+  inset: 0 var(--scale-inset) 0 auto;
+  width: 6px;
   height: auto;
   border-radius: 0;
   background: repeating-linear-gradient(to top, transparent 0 9px, rgba(239, 238, 224, .10) 9px 10px);
+  mask-image: linear-gradient(to top, #000 calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) + 21px), #000 calc(var(--label-bottom) + 21px));
   opacity: 1;
   z-index: -1;
   pointer-events: none;
 }
 .allocation-ticks {
   position: absolute;
-  inset: 0 6px 0 auto;
-  width: 7px;
+  inset: 0 var(--scale-inset) 0 auto;
+  width: 9px;
   background: repeating-linear-gradient(to top, transparent 0 9px, rgba(239, 238, 224, .56) 9px 10px);
-  mask-image: linear-gradient(to top, transparent calc(var(--label-bottom) - 25px), #000 calc(var(--label-bottom) + 9px), transparent calc(var(--label-bottom) + 43px));
+  mask-image: linear-gradient(to top, transparent calc(var(--label-bottom) - 25px), #000 calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) + 21px), #000 calc(var(--label-bottom) + 21px), transparent calc(var(--label-bottom) + 43px));
   z-index: -1;
   pointer-events: none;
-}
-.allocation-ticks::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: calc(var(--label-bottom) + 9px);
-  width: 10px;
-  height: 1px;
-  background: rgba(239, 238, 224, .65);
 }
 .allocation-fill {
   position: absolute;
@@ -258,9 +260,12 @@ function formatSignedCurrency(amount) {
 }
 .stock-symbol.long-symbol { font-size: clamp(18px, 15cqi, 22px); }
 .stock-price { margin-top: 7px; font-size: 10px; color: #a4b5a8; overflow-wrap: anywhere; }
-.holding-totals { position: absolute; left: 12px; right: 12px; bottom: 14px; }
+.holding-totals { display: contents; }
 .holding-value {
-  margin-right: var(--value-inset);
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 14px;
   color: #efeee0;
   font-size: clamp(14px, 11.4cqi, 17px);
   line-height: 1.2;
@@ -269,7 +274,7 @@ function formatSignedCurrency(amount) {
   letter-spacing: -.025em;
   overflow-wrap: anywhere;
 }
-.holding-change { margin-bottom: var(--change-gap); font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.holding-change { position: absolute; left: 12px; right: 12px; bottom: 42px; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .holding-quantity {
   margin-top: 7px;
   font-size: 11px;
@@ -279,10 +284,12 @@ function formatSignedCurrency(amount) {
 .allocation-label {
   position: absolute;
   bottom: var(--label-bottom);
-  right: 22px;
+  right: var(--scale-inset);
+  width: 40px;
   padding: 3px 0;
-  text-align: center;
+  text-align: right;
   font-size: 10px;
+  line-height: 12px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #efeee0;
