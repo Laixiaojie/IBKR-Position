@@ -17,4 +17,86 @@ npm ci
 
 运行 `npm run build`，再运行 `python server.py`。通过 [本地 Flask 服务](http://127.0.0.1:8000/) 访问构建后的页面。
 
-浏览器缺少 Flex Token 或 Query ID 时会在模糊的主页上显示登录弹框。点击右上角 skip 可进入模拟数据主页，点击头像可再次打开弹框。首次同步成功后，凭据保存在当前站点的本地存储中。再次打开会直接进入主页并加载报表。头像弹框也可查看或修改已保存的凭据及成本汇率。
+浏览器缺少 Flex Token 或 Query ID 时会在模糊的主页上显示登录弹框。点击右上角 skip 可进入模拟数据主页，点击头像可再次打开弹框。点击“保存”会将 Token、Query ID 和成本汇率写入当前站点的本地存储，不发起查询。保存 Token 后，总资产卡片右上角显示刷新按钮，点击才同步报表；再次打开页面也不会自动查询。头像弹框可查看或修改已保存的凭据及成本汇率。
+
+## rawStatement 格式与表头含义
+
+`POST /api/flex-statement` 返回的 `rawStatement` 是 IBKR 报表原文字符串。以下说明对应本项目使用的竖线分隔文本配置，不代表所有 Flex Query 的固定输出格式。
+
+- 一行是一条记录，字段以 `|` 分隔；JSON 中的 `\n` 在解析后是实际换行。
+- 现金、持仓、交易三个分段各有自己的表头，后续数据行按该表头的列顺序对应，直到出现下一段表头。
+- 某段只有表头、没有数据行，表示该段没有记录，例如没有交易时 `trades` 为 `[]`。
+- 后端按字段名称识别分段，允许增加列、调整列顺序；未映射的新增列仍保留在 `rawStatement` 中。
+- 日期、时间格式由 Flex Query 配置决定。当前日期示例采用 `yyyyMMdd`；`DateTime` 的时间分隔符应以报表原文为准。
+
+### 现金余额 → cashBalances
+
+```text
+CurrencyPrimary|NetCashBalanceSLB|NetCashBalanceSLBSecurities|NetCashBalanceSLBCommodities
+```
+
+| 原始表头 | JSON 字段 | 含义 |
+| --- | --- | --- |
+| `CurrencyPrimary` | `currencyPrimary` | 币种或汇总标识，例如 `USD`、`HKD`；`BASE_SUMMARY` 表示按账户基础货币折算的汇总行。 |
+| `NetCashBalanceSLB` | `netCashBalanceSLB` | 该行币种对应的净现金余额，使用 IBKR 此字段的报表口径，不等于可用购买力。 |
+| `NetCashBalanceSLBSecurities` | `netCashBalanceSLBSecurities` | 上述净现金余额中，证券账户分部的金额。 |
+| `NetCashBalanceSLBCommodities` | `netCashBalanceSLBCommodities` | 上述净现金余额中，商品账户分部的金额。 |
+
+`BASE_SUMMARY` 已经汇总各币种，不应再与 USD、HKD 等明细直接相加，否则会重复计算。各币种明细也不能未经汇率换算直接相加；基础货币不一定是 USD。现金报表的账户分部说明见 [IBKR Cash & Collateral Report](https://www.ibkrguides.com/reportingreference/reportguide/cash-and-collateral-report.htm)。
+
+### 未平仓持仓 → holdings
+
+```text
+Symbol|Quantity|MarkPrice|PositionValue|CostBasisPrice|CostBasisMoney|Weight|FifoPnlUnrealized
+```
+
+| 原始表头 | JSON 字段 | 含义 |
+| --- | --- | --- |
+| `Symbol` | `symbol` | 股票或其他金融产品的代码。 |
+| `Quantity` | `quantity` | 当前持仓数量，可以包含小数；股票通常以股为单位，其他产品单位取决于合约。 |
+| `MarkPrice` | `markPrice` | 报表用于持仓估值的标记价格，不代表实时行情。 |
+| `PositionValue` | `positionValue` | 持仓市值。普通股票通常约等于数量乘以标记价格；其他产品可能涉及合约乘数。 |
+| `CostBasisPrice` | `costBasisPrice` | 单位持仓的成本基础价格，使用 IBKR 报表口径。 |
+| `CostBasisMoney` | `costBasisMoney` | 当前持仓的总成本基础金额。 |
+| `Weight` | `weight` | 原文的权重字段。项目不直接采用该值展示占比，计算方式见下文。 |
+| `FifoPnlUnrealized` | `fifoPnlUnrealized` | 按 FIFO（先进先出）成本口径计算的未实现盈亏；正数为浮盈，负数为浮亏，零是有效值。 |
+
+卡片优先显示 `fifoPnlUnrealized`；缺失或无效时，回退到 `positionValue - costBasisMoney`。IBKR 的成本、佣金处理和报表精度可能使原始盈亏与前端简单相减略有差别。FIFO 与佣金处理说明见 [IBKR Realized & Unrealized Performance Summary](https://www.ibkrguides.com/reportingreference/reportguide/realized_unrealizedperformancesummary_default.htm)。
+
+当前占比有两个计算层级：
+
+- 后端 `holdings[].weight`：单项持仓市值 ÷ 全部持仓市值。
+- 前端 Position 卡片：单项持仓市值（或 USD 现金）÷（全部持仓市值 + USD 现金），所以 USD 卡片也有占比。
+
+前端计算使用小数比例，例如 `0.25` 显示为 `25.0%`，不是直接显示原始 `Weight`。当前持仓表头未包含币种和汇率字段，页面按 USD 展示持仓金额；若扩展到不同币种的资产，应补充币种和汇率信息后统一折算。
+
+### 交易记录 → trades
+
+```text
+Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity|IBCommission|Proceeds|Weight
+```
+
+| 原始表头 | JSON 字段 | 含义 |
+| --- | --- | --- |
+| `Buy/Sell` | `side` | 交易方向，通常为 `BUY`（买入）或 `SELL`（卖出）。 |
+| `Symbol` | `symbol` | 本次交易的产品代码。 |
+| `DateTime` | `dateTime` | 交易日期与时间；具体格式、时区以报表配置为准。 |
+| `TradeDate` | `tradeDate` | 成交日期，不是结算日期。 |
+| `TradePrice` | `tradePrice` | 本次交易的成交价格。 |
+| `Quantity` | `quantity` | 本次成交数量，与持仓段的当前持仓数量不同；保留报表原始正负号。 |
+| `IBCommission` | `ibCommission` | 本次交易的 IBKR 佣金金额，保留原始正负号；不能据此认定其币种一定为 USD。 |
+| `Proceeds` | `proceeds` | 交易成交款，买入通常为负数、卖出为正数；不是交易利润，也不是扣除所有费用后的净现金变动。 |
+| `Weight` | `weight` | 原文附带的权重值，项目仅解析保留，未用于计算交易收益或持仓占比；具体口径需核对查询配置。 |
+
+交易字段说明参考 [IBKR Trades — Flex Statement](https://www.ibkrguides.com/reportingreference/reportguide/tradesfq.htm)。如果需要准确区分交易币种与佣金币种，可在查询中补充对应的币种字段。
+
+### 接口外层字段
+
+| 字段 | 含义 |
+| --- | --- |
+| `rawStatement` | 未解析的报表原文，包含各段表头和数据行。 |
+| `cashBalances` | 从现金段解析出的结构化数组。 |
+| `holdings` | 从持仓段解析出的结构化数组。 |
+| `trades` | 从交易段解析出的结构化数组。 |
+| `referenceCode` | SendRequest 返回的报表引用码，用于获取本次报表，不是 Query ID。 |
+| `fromDate` / `toDate` | 本次请求的报表起止日期，格式为 `yyyyMMdd`。 |
