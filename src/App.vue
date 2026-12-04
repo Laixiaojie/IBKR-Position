@@ -2,7 +2,6 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 import PortfolioSummary from "./components/PortfolioSummary.vue";
 import HoldingsGrid from "./components/HoldingsGrid.vue";
-import CashBalances from "./components/CashBalances.vue";
 import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { sampleReport } from "./sampleReport.js";
@@ -124,8 +123,7 @@ onMounted(() => {
     <template v-if="report">
       <PortfolioSummary :holdings="sortedHoldings" :cash-balances="report.cashBalances"
         :fx-rate="fxRate" :cost-fx-rate="costFxRate" />
-      <HoldingsGrid :holdings="sortedHoldings" />
-      <CashBalances :balances="report.cashBalances" />
+      <HoldingsGrid :holdings="sortedHoldings" :cash-balances="report.cashBalances" />
       <TradeRecords :trades="report.trades" />
     </template>
   </main>

@@ -2,12 +2,28 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { formatCurrency, formatNumber, formatPercent } from "../format.js";
 
-const props = defineProps({ holdings: { type: Array, default: () => [] } });
+const props = defineProps({
+  holdings: { type: Array, default: () => [] },
+  cashBalances: { type: Array, default: () => [] }
+});
+const positions = computed(() => {
+  const usd = props.cashBalances.find(cash => cash.currencyPrimary === "USD");
+  const items = [...props.holdings, {
+    symbol: "USD",
+    isCash: true,
+    positionValue: Number(usd?.netCashBalanceSLB) || 0
+  }];
+  const total = items.reduce((sum, item) => sum + (Number(item.positionValue) || 0), 0);
+  return items.map(item => ({
+    ...item,
+    weight: total > 0 ? (Number(item.positionValue) || 0) / total : 0
+  }));
+});
 const track = ref(null);
 const touching = ref(false);
 const hovering = ref(false);
-const looping = computed(() => props.holdings.length > 2);
-const cards = computed(() => looping.value ? [...props.holdings, ...props.holdings] : props.holdings);
+const looping = computed(() => positions.value.length > 2);
+const cards = computed(() => looping.value ? [...positions.value, ...positions.value] : positions.value);
 let frame;
 let lastTime;
 let offset = 0;
@@ -25,7 +41,7 @@ function animate(time) {
   if (element && looping.value && !touching.value && !hovering.value && visible &&
       !motion.matches && !document.hidden && !document.querySelector('dialog[open]') &&
       !element.matches(":focus-visible")) {
-    const cycle = (element.firstElementChild.getBoundingClientRect().width + 12) * props.holdings.length;
+    const cycle = (element.firstElementChild.getBoundingClientRect().width + 12) * positions.value.length;
     offset = (offset + elapsed * 0.018) % cycle;
     element.scrollLeft = offset;
   }
@@ -37,7 +53,7 @@ watch(track, (element, previous) => {
   if (previous) observer.unobserve(previous);
   if (element) observer.observe(element);
 }, { flush: 'post' });
-watch(() => props.holdings, () => {
+watch(positions, () => {
   offset = 0;
   if (track.value) track.value.scrollLeft = 0;
 });
@@ -105,7 +121,7 @@ function formatSignedCurrency(amount) {
     <h2>Position</h2>
   </div>
 
-  <section v-if="holdings.length" ref="track" class="position-carousel" aria-label="持仓轮播"
+  <section v-if="positions.length" ref="track" class="position-carousel" aria-label="持仓轮播"
     aria-roledescription="走马灯" tabindex="0"
     @pointerenter="hovering = $event.pointerType === 'mouse'"
     @pointerleave="hovering = false"
@@ -116,21 +132,24 @@ function formatSignedCurrency(amount) {
       v-for="(holding, index) in cards"
       :key="index"
       class="card holding"
-      :class="profitAmount(holding) >= 0 ? 'up' : 'down'"
+      :class="holding.isCash ? 'cash-position' : profitAmount(holding) >= 0 ? 'up' : 'down'"
       :style="weightStyle(holding)"
-      :aria-hidden="index >= holdings.length ? true : undefined"
+      :aria-hidden="index >= positions.length ? true : undefined"
       role="group"
       aria-roledescription="幻灯片"
-      :aria-label="`${index % holdings.length + 1} / ${holdings.length} · ${holding.symbol}`"
+      :aria-label="`${index % positions.length + 1} / ${positions.length} · ${holding.symbol}`"
     >
       <div class="allocation-fill" aria-hidden="true"></div>
+      <div class="allocation-ticks" aria-hidden="true"></div>
       <div class="holding-content">
         <h3 class="stock-symbol">{{ holding.symbol }}</h3>
-        <div class="stock-price">IBKR · {{ formatNumber(holding.markPrice, 2) }}</div>
-        <div class="holding-value">{{ formatCurrency(holding.positionValue) }}</div>
-        <div class="holding-change">{{ formatSignedCurrency(profitAmount(holding)) }}</div>
+        <div v-if="holding.isCash" class="stock-price">Cash balance</div>
+        <div v-else class="holding-quantity">{{ formatNumber(holding.quantity) }} 股</div>
       </div>
-      <div class="holding-quantity">{{ formatNumber(holding.quantity) }} 股</div>
+      <div class="holding-totals">
+        <div v-if="!holding.isCash" class="holding-change">{{ formatSignedCurrency(profitAmount(holding)) }}</div>
+        <div class="holding-value">{{ formatCurrency(holding.positionValue) }}</div>
+      </div>
       <span class="allocation-label" :aria-label="`持仓占比 ${formatPercent(holding.weight)}`">{{ formatPercent(holding.weight) }}</span>
     </article>
   </section>
@@ -160,7 +179,13 @@ function formatSignedCurrency(amount) {
   box-shadow: none;
   background: #142019;
   isolation: isolate;
+  --label-bottom: clamp(4px, var(--weight), calc(100% - 20px));
 }
+.position-carousel .cash-position {
+  --change: var(--gold);
+  background: linear-gradient(180deg, rgba(4, 12, 8, .1), rgba(4, 12, 8, .25)), url('/images/cash-banknote-portrait.png') center / cover;
+}
+.cash-position .holding-value { text-shadow: 0 2px 8px #000; }
 .position-carousel .holding::after {
   display: block;
   inset: 12px 5px 12px auto;
@@ -169,6 +194,15 @@ function formatSignedCurrency(amount) {
   border-radius: 0;
   background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .12) 0 1px, transparent 1px 10px);
   opacity: 1;
+  z-index: -1;
+  pointer-events: none;
+}
+.allocation-ticks {
+  position: absolute;
+  inset: 0 5px 0 auto;
+  width: 7px;
+  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(255, 255, 255, .55) 9px 10px);
+  mask-image: linear-gradient(to top, transparent calc(var(--label-bottom) - 25px), #000 calc(var(--label-bottom) + 9px), transparent calc(var(--label-bottom) + 43px));
   z-index: -1;
   pointer-events: none;
 }
@@ -200,20 +234,19 @@ function formatSignedCurrency(amount) {
 }
 .stock-symbol::first-letter { color: var(--gold); }
 .stock-price { margin-top: 7px; font-size: 10px; color: #a4b5a8; overflow-wrap: anywhere; }
-.holding-value { margin-top: 26px; color: var(--text); font-size: 14px; font-weight: 750; letter-spacing: -.03em; overflow-wrap: anywhere; }
-.holding-change { margin-top: 7px; font-size: 11px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.holding-totals { position: absolute; left: 10px; right: 42px; bottom: 14px; }
+.holding-value { color: var(--text); font-size: 14px; font-weight: 750; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.holding-change { margin-bottom: 7px; font-size: 11px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .holding-quantity {
-  position: absolute;
-  left: 10px;
-  bottom: 14px;
+  margin-top: 7px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: #b6c6b9;
 }
 .allocation-label {
   position: absolute;
-  bottom: clamp(4px, var(--weight), calc(100% - 20px));
-  right: 8px;
+  bottom: var(--label-bottom);
+  right: 16px;
   padding: 3px 0;
   text-align: center;
   font-size: 10px;
