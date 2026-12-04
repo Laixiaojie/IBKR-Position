@@ -1,129 +1,163 @@
 <script setup>
-import { computed, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 
-const costFxRate = defineModel("costFxRate");
-const emit = defineEmits(["synced"]);
-const storageKey = "totalview.flexCredentials";
+const props = defineProps({
+  saved: Object,
+  costRate: [String, Number],
+  editing: Boolean,
+  busy: Boolean,
+  error: String
+});
+const emit = defineEmits(["submit", "cancel", "skip"]);
+const token = ref(props.saved.token);
+const queryId = ref(props.saved.queryId);
+const rate = ref(props.costRate);
+const visible = ref(props.editing);
+const dialog = ref(null);
+const previousOverflow = document.body.style.overflow;
 
-function readCredentials() {
-  try {
-    return JSON.parse(localStorage.getItem(storageKey)) || {};
-  } catch {
-    return {};
-  }
+onMounted(() => {
+  dialog.value.showModal();
+  document.body.style.overflow = "hidden";
+});
+onUnmounted(() => {
+  document.body.style.overflow = previousOverflow;
+});
+
+function dismiss() {
+  if (!props.busy) emit(props.editing ? "cancel" : "skip");
 }
 
-const saved = ref(readCredentials());
-const token = ref(saved.value.token || "");
-const queryId = ref(saved.value.queryId || "");
-const refreshing = computed(() => token.value && token.value === saved.value.token && queryId.value === saved.value.queryId);
-const formCollapsed = ref(false);
-const isLoading = ref(false);
-const status = ref("");
-const failed = ref(false);
-
-async function sync() {
-  if (isLoading.value || !token.value || !queryId.value) return;
-  const credentials = { token: token.value, queryId: queryId.value };
-  const action = refreshing.value ? "刷新" : "同步";
-  isLoading.value = true;
-  failed.value = false;
-  status.value = "";
-  try {
-    const response = await fetch("/api/flex-statement", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(credentials)
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.error || `HTTP ${response.status}`);
-    }
-    const report = await response.json();
-    localStorage.setItem(storageKey, JSON.stringify(credentials));
-    localStorage.setItem("costFxRate", costFxRate.value);
-    saved.value = credentials;
-    emit("synced", report);
-    status.value = `${action}完成，ReferenceCode：${report.referenceCode}，共 ${report.holdings.length} 条持仓。`;
-  } catch (error) {
-    failed.value = true;
-    status.value = `${action}失败：${error.message}`;
-  } finally {
-    isLoading.value = false;
+function submit() {
+  if (!props.busy && token.value && queryId.value) {
+    emit("submit", { token: token.value, queryId: queryId.value }, rate.value);
   }
 }
 </script>
 
 <template>
-  <section
-    class="flex-panel flex-panel-bottom"
-    aria-label="Interactive Brokers Flex query"
-  >
-    <div
-      class="flex-panel-collapse-header"
-      role="button"
-      :aria-expanded="!formCollapsed"
-      aria-controls="flex-form-body"
-      @click="formCollapsed = !formCollapsed"
-      tabindex="0"
-      @keydown.enter.prevent="formCollapsed = !formCollapsed"
-      @keydown.space.prevent="formCollapsed = !formCollapsed"
-    >
-      <span class="collapse-title">FLEX TOKEN 设置</span>
-      <span class="collapse-chevron" :style="{ transform: formCollapsed ? 'rotate(0deg)' : 'rotate(180deg)' }">
-        <svg viewBox="0 0 12 12"><polyline points="2,8 6,4 10,8"/></svg>
-      </span>
-    </div>
-    <div
-      id="flex-form-body"
-      class="flex-panel-body"
-      :class="{ collapsed: formCollapsed }"
-    >
-      <form class="flex-panel-body-inner" @submit.prevent="sync">
+  <dialog ref="dialog" class="access-page" aria-labelledby="access-title" @cancel.prevent="dismiss">
+    <section class="access-sheet" aria-labelledby="access-title">
+      <header class="access-brand">
+        <span>IBKR Position</span>
+        <button v-if="editing" type="button" :disabled="busy" @click="$emit('cancel')">返回持仓 ↗</button>
+        <button type="button" class="skip-button" :disabled="busy" @click="$emit('skip')">skip</button>
+      </header>
+      <h1 id="access-title">{{ editing ? '账户凭据' : '登录持仓面板' }}</h1>
+      <p class="access-note">{{ editing ? '修改后保存，即可用新凭据同步持仓。' : '使用 IBKR Flex Token 和 Query ID 连接你的报表。' }}</p>
+      <form @submit.prevent="submit">
         <div class="field">
-          <label for="tokenBottom">Flex Token</label>
-          <input
-            id="tokenBottom"
-            v-model.trim="token"
-            name="token"
-            type="password"
-            autocomplete="off"
-            placeholder="输入 t 参数"
-          >
+          <label for="flex-token">Flex Token</label>
+          <div class="token-input">
+            <input id="flex-token" v-model.trim="token" :type="visible ? 'text' : 'password'"
+              :disabled="busy" required autocomplete="off" spellcheck="false" placeholder="输入访问令牌">
+            <button type="button" :aria-pressed="visible" @click="visible = !visible">{{ visible ? '隐藏' : '显示' }}</button>
+          </div>
         </div>
         <div class="field">
-          <label for="queryIdBottom">Query ID</label>
-          <input
-            id="queryIdBottom"
-            v-model.trim="queryId"
-            name="queryId"
-            inputmode="numeric"
-            autocomplete="off"
-            placeholder="输入 q 参数"
-          >
+          <label for="flex-query">Query ID</label>
+          <input id="flex-query" v-model.trim="queryId" :disabled="busy" required inputmode="numeric"
+            autocomplete="off" placeholder="输入查询模板 ID">
         </div>
-        <div class="field">
-          <label for="costRateBottom">Cost Rate</label>
-          <input
-            id="costRateBottom"
-            v-model.trim="costFxRate"
-            name="costRate"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="请输入汇率成本"
-          >
+        <div v-if="editing" class="field">
+          <label for="cost-rate">成本汇率 · USD/CNY</label>
+          <input id="cost-rate" v-model.trim="rate" :disabled="busy" inputmode="decimal" required>
         </div>
-        <button
-          class="fetch-button"
-          :class="{ 'refresh-button': refreshing }"
-          type="submit"
-          :disabled="isLoading || !token || !queryId"
-        >
-          <span v-if="isLoading" class="btn-spinner"></span>
-          {{ refreshing ? (isLoading ? '刷新中...' : '刷新持仓') : (isLoading ? '同步中...' : '同步 IBKR 持仓') }}
+        <p v-if="error" role="alert" class="access-error">{{ error }}</p>
+        <button type="submit" class="access-submit" :disabled="busy || !token || !queryId">
+          {{ busy ? '正在同步…' : editing ? '保存并同步' : '登录并同步' }}
+          <span aria-hidden="true">→</span>
         </button>
-        <p v-if="status" role="status" class="api-status" :class="failed ? 'error' : 'success'">{{ status }}</p>
       </form>
-    </div>
-  </section>
+    </section>
+  </dialog>
 </template>
+
+<style scoped>
+.access-page {
+  width: min(424px, calc(100% - 36px));
+  max-width: none;
+  max-height: calc(100dvh - 36px);
+  padding: 0;
+  border: 0;
+  margin: auto;
+  overflow-y: auto;
+  background: transparent;
+  box-shadow: 0 22px 80px #0006;
+}
+.access-page::backdrop {
+  background: rgba(5, 12, 8, .45);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+}
+.access-sheet {
+  width: 100%;
+  padding: clamp(24px, 6vw, 42px);
+  color: #182d23;
+  background: #f1f0e6;
+  border-top: 5px solid #bdcc96;
+  box-shadow: 0 22px 80px #0006;
+}
+.access-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #b5bcaa;
+  gap: 12px;
+  font: italic 23px Georgia, serif;
+}
+.access-brand button, .token-input button {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #315a41;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.skip-button { margin-left: auto; }
+.access-brand button:disabled { opacity: .5; cursor: default; }
+.access-sheet h1 {
+  margin: 38px 0 12px;
+  font: 600 clamp(30px, 8vw, 42px)/1.15 Georgia, "Songti SC", SimSun, serif;
+  letter-spacing: -.04em;
+}
+.access-note { margin: 0 0 32px; color: #4f6153; font-size: 13px; line-height: 1.7; }
+form { display: grid; gap: 20px; }
+.field label { color: #385441; font: 600 13px/1.5 "Courier New", "Microsoft YaHei", monospace; }
+.field input {
+  border: 1px solid #b8c2ae;
+  border-radius: 3px;
+  background: #fbfbf4;
+  color: #172c20;
+  height: 46px;
+  font-size: 16px;
+}
+.field input:focus { border-color: #346942; box-shadow: 0 0 0 2px #546e4626; }
+.token-input { position: relative; }
+.token-input input { padding-right: 58px; }
+.token-input button { position: absolute; right: 3px; top: 1px; padding-inline: 10px; }
+.access-submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  margin-top: 6px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 3px;
+  background: #1a432e;
+  color: #f5f6eb;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.access-submit span { font-size: 22px; }
+.access-submit:enabled:hover { background: #295c3f; }
+.access-submit:disabled { opacity: .58; cursor: default; }
+.access-error { color: #982e27; font-size: 13px; overflow-wrap: anywhere; margin: 0; }
+button:focus-visible { outline: 2px solid #457247; outline-offset: 3px; }
+</style>

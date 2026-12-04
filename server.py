@@ -266,10 +266,9 @@ def flex_statement():
             rawStatement=statement_text,
         )
 
-    except HTTPError as error:
-        body = error.read().decode("utf-8", errors="replace")
-        return jsonify(error=f"IBKR HTTP {error.code}", details=body), 502
-    except (URLError, TimeoutError) as error:
+    except requests.HTTPError as error:
+        return jsonify(error=f"IBKR HTTP {error.response.status_code}", details=error.response.text), 502
+    except (requests.RequestException, TimeoutError) as error:
         return jsonify(error=f"IBKR request failed: {error}"), 502
     except Exception as error:
         return jsonify(error=f"Server error: {error}"), 500
