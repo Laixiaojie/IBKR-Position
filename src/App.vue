@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, provide, ref } from "vue";
 import PortfolioSummary from "./components/PortfolioSummary.vue";
 import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
@@ -7,6 +7,8 @@ import FlexSettings from "./components/FlexSettings.vue";
 import { sampleReport } from "./sampleReport.js";
 
 const storageKey = "totalview.flexCredentials";
+const numbersHidden = ref(false);
+provide("numbersHidden", numbersHidden);
 function readCredentials() {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey));
@@ -122,6 +124,7 @@ async function sync(credentials) {
     </div>
     <PortfolioSummary :holdings="sortedHoldings" :cash-balances="report?.cashBalances || []"
       :fx-rate="fxRate" :cost-fx-rate="costFxRate" :ready="Boolean(report)"
+      :to-date="report?.toDate"
       :can-refresh="Boolean(saved.token)" :busy="busy" @refresh="hasCredentials ? sync(saved) : openAccount()" />
     <template v-if="report">
       <HoldingsGrid :holdings="sortedHoldings" :cash-balances="report.cashBalances" />

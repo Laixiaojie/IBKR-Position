@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { formatCurrency, formatNumber, formatPercent } from "../format.js";
+import { usePrivacy } from "../usePrivacy.js";
+const { numbersHidden, displayNumber } = usePrivacy();
 
 const props = defineProps({
   holdings: { type: Array, default: () => [] },
@@ -111,7 +113,20 @@ function trackScroll() {
 
 function weightStyle(holding) {
   const weight = Math.max(0, Math.min(1, Number(holding.weight) || 0));
-  return { "--weight": `${weight * 100}%` };
+  const style = { "--weight": `${weight * 100}%` };
+  const profit = profitAmount(holding);
+  if (!holding.isCash && profit !== null && profit !== 0) {
+    const variant = Array.from(String(holding.symbol)).reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0) % 2;
+    const artwork = profit > 0 ? ["gain-fan", "gain-orbit"][variant] : ["loss-fold", "loss-arc"][variant];
+    style["--holding-art"] = `url('/images/holding-${artwork}.png')`;
+  }
+  return style;
+}
+
+function holdingTone(holding) {
+  if (holding.isCash) return "cash-position";
+  const profit = profitAmount(holding);
+  return profit === null || profit === 0 ? "neutral" : profit > 0 ? "up" : "down";
 }
 
 function validNumber(value) {
@@ -156,25 +171,25 @@ function formatSignedCurrency(amount) {
       v-for="(holding, index) in cards"
       :key="index"
       class="card holding"
-      :class="holding.isCash ? 'cash-position' : profitAmount(holding) >= 0 ? 'up' : 'down'"
+      :class="holdingTone(holding)"
       :style="weightStyle(holding)"
       :aria-hidden="index >= positions.length ? true : undefined"
       role="group"
       aria-roledescription="幻灯片"
-      :aria-label="`${index % positions.length + 1} / ${positions.length} · ${holding.symbol}`"
+      :aria-label="numbersHidden ? holding.symbol : `${index % positions.length + 1} / ${positions.length} · ${holding.symbol}`"
     >
       <div class="allocation-fill" aria-hidden="true"></div>
       <div class="allocation-ticks" aria-hidden="true"></div>
       <div class="holding-content">
         <h3 class="stock-symbol" :class="{ 'long-symbol': holding.symbol.length > 4 }">{{ holding.symbol }}</h3>
         <div v-if="holding.isCash" class="stock-price">Cash balance</div>
-        <div v-else class="holding-quantity">{{ formatNumber(holding.quantity) }} 股</div>
+        <div v-else class="holding-quantity">{{ displayNumber(formatNumber(holding.quantity)) }} 股</div>
       </div>
       <div class="holding-totals">
-        <div v-if="!holding.isCash" class="holding-change" aria-label="未实现盈亏百分比">{{ profitPercent(holding) }}</div>
-        <div class="holding-value" :aria-label="holding.isCash ? '现金余额' : '未实现盈亏金额'">{{ holding.isCash ? formatCurrency(holding.positionValue) : formatSignedCurrency(profitAmount(holding)) }}</div>
+        <div v-if="!holding.isCash" class="holding-change" aria-label="未实现盈亏百分比">{{ displayNumber(profitPercent(holding)) }}</div>
+        <div class="holding-value" :aria-label="holding.isCash ? '现金余额' : '未实现盈亏金额'">{{ displayNumber(holding.isCash ? formatCurrency(holding.positionValue) : formatSignedCurrency(profitAmount(holding))) }}</div>
       </div>
-      <span class="allocation-label" :aria-label="`持仓占比 ${formatPercent(holding.weight)}`">{{ formatPercent(holding.weight) }}</span>
+      <span class="allocation-label" :aria-label="`持仓占比 ${displayNumber(formatPercent(holding.weight))}`">{{ displayNumber(formatPercent(holding.weight)) }}</span>
     </article>
   </section>
   <p v-else class="empty-position">暂无持仓</p>
@@ -209,6 +224,23 @@ function formatSignedCurrency(amount) {
 }
 .position-carousel .cash-position {
   background: linear-gradient(180deg, rgba(10, 20, 14, .38) 0%, rgba(10, 20, 14, .42) 45%, rgba(10, 20, 14, .88) 100%), url('/images/cash-banknote-portrait.png') center / cover;
+}
+.position-carousel .holding:not(.cash-position) {
+  background-image: linear-gradient(180deg, rgba(8, 12, 10, .12), rgba(8, 12, 10, .06) 45%, rgba(8, 12, 10, .48)), var(--holding-art, none);
+  background-size: cover;
+  background-position: center;
+}
+.position-carousel .holding.down {
+  background-color: #211314;
+  border-color: rgba(207, 150, 150, .18);
+}
+.holding.down .holding-quantity { color: #cbb6b3; }
+.holding.neutral { color: var(--muted); }
+.holding.down .allocation-fill {
+  background: linear-gradient(0deg, rgba(174, 116, 116, .18), rgba(174, 116, 116, .08));
+}
+.holding.down .allocation-fill::before {
+  background: linear-gradient(90deg, transparent, rgba(209, 177, 172, .22) 20%, rgba(209, 177, 172, .22) 80%, transparent);
 }
 .cash-position .holding-value { text-shadow: 0 2px 8px #000; }
 .position-carousel .holding::after {
