@@ -1,4 +1,5 @@
 <script setup>
+import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { formatCurrency, formatNumber, formatPercent } from "../format.js";
 import { usePrivacy } from "../usePrivacy.js";
@@ -157,11 +158,11 @@ function formatSignedCurrency(amount) {
 
 <template>
   <div class="section-head">
-    <h2>Position</h2>
+    <h2>{{ t('holdings') }}</h2>
   </div>
 
-  <section v-if="positions.length" ref="track" class="position-carousel" aria-label="持仓轮播"
-    aria-roledescription="走马灯" tabindex="0"
+  <section v-if="positions.length" ref="track" class="position-carousel" :aria-label="t('carousel')"
+    :aria-roledescription="t('carousel')" tabindex="0"
     @pointerenter="hovering = $event.pointerType === 'mouse'"
     @pointerleave="hovering = false"
     :class="{ dragging: touching }"
@@ -175,24 +176,24 @@ function formatSignedCurrency(amount) {
       :style="weightStyle(holding)"
       :aria-hidden="index >= positions.length ? true : undefined"
       role="group"
-      aria-roledescription="幻灯片"
+      :aria-roledescription="t('slide')"
       :aria-label="numbersHidden ? holding.symbol : `${index % positions.length + 1} / ${positions.length} · ${holding.symbol}`"
     >
       <div class="allocation-fill" aria-hidden="true"></div>
       <div class="allocation-ticks" aria-hidden="true"></div>
       <div class="holding-content">
         <h3 class="stock-symbol" :class="{ 'long-symbol': holding.symbol.length > 4 }">{{ holding.symbol }}</h3>
-        <div v-if="holding.isCash" class="stock-price">Cash balance</div>
-        <div v-else class="holding-quantity">{{ displayNumber(formatNumber(holding.quantity)) }} 股</div>
+        <div v-if="holding.isCash" class="stock-price">{{ t('cash') }}</div>
+        <div v-else class="holding-quantity">{{ displayNumber(formatNumber(holding.quantity)) }} {{ t('shares') }}</div>
       </div>
       <div class="holding-totals">
-        <div v-if="!holding.isCash" class="holding-change" aria-label="未实现盈亏百分比">{{ displayNumber(profitPercent(holding)) }}</div>
-        <div class="holding-value" :aria-label="holding.isCash ? '现金余额' : '未实现盈亏金额'">{{ displayNumber(holding.isCash ? formatCurrency(holding.positionValue) : formatSignedCurrency(profitAmount(holding))) }}</div>
+        <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(profitPercent(holding)) }}</div>
+        <div class="holding-value" :aria-label="holding.isCash ? t('cash') : t('pnl')">{{ displayNumber(holding.isCash ? formatCurrency(holding.positionValue) : formatSignedCurrency(profitAmount(holding))) }}</div>
       </div>
-      <span class="allocation-label" :aria-label="`持仓占比 ${displayNumber(formatPercent(holding.weight))}`">{{ displayNumber(formatPercent(holding.weight)) }}</span>
+      <span class="allocation-label" :aria-label="`${t('allocation')} ${displayNumber(formatPercent(holding.weight))}`">{{ displayNumber(formatPercent(holding.weight)) }}</span>
     </article>
   </section>
-  <p v-else class="empty-position">暂无持仓</p>
+  <p v-else class="empty-position">{{ t('emptyHoldings') }}</p>
 </template>
 
 <style scoped>
@@ -219,6 +220,9 @@ function formatSignedCurrency(amount) {
   background: #142019;
   isolation: isolate;
   container-type: inline-size;
+  --green: #71e9a0;
+  --red: #ff9f94;
+  --line: rgba(218, 232, 212, .18);
   --scale-inset: 7px;
   --label-bottom: clamp(0px, var(--weight), calc(100% - 20px));
 }

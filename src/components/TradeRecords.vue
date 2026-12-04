@@ -1,4 +1,5 @@
 <script setup>
+import { t } from "../i18n.js";
 import { computed } from "vue";
 import { formatNumber, formatPercent } from "../format.js";
 import { usePrivacy } from "../usePrivacy.js";
@@ -19,30 +20,30 @@ function formatTradeTime(value) {
 
 <template>
   <div class="section-head">
-    <h2>Trade Records</h2>
+    <h2>{{ t('trades') }}</h2>
   </div>
 
-  <section class="trades-panel" aria-label="IBKR trade records">
+  <section class="trades-panel" :aria-label="t('trades')">
     <div v-if="sortedTrades.length" class="trades-scroll">
       <table class="trades-table">
         <thead>
           <tr>
-            <th>Side</th>
-            <th>Symbol</th>
-            <th>Trade Date</th>
-            <th class="trade-number">Price</th>
-            <th class="trade-number">Qty</th>
-            <th class="trade-number">Commission</th>
-            <th class="trade-number">Proceeds</th>
-            <th class="trade-number">Weight</th>
-            <th>Time</th>
+            <th>{{ t('side') }}</th>
+            <th>{{ t('symbol') }}</th>
+            <th>{{ t('date') }}</th>
+            <th class="trade-number">{{ t('price') }}</th>
+            <th class="trade-number">{{ t('quantity') }}</th>
+            <th class="trade-number">{{ t('commission') }}</th>
+            <th class="trade-number">{{ t('proceeds') }}</th>
+            <th class="trade-number">{{ t('weight') }}</th>
+            <th>{{ t('time') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(trade, index) in sortedTrades" :key="`${trade.symbol}-${trade.dateTime}-${index}`">
             <td>
               <span class="trade-side" :class="String(trade.side || '').toLowerCase()">
-                {{ trade.side }}
+                {{ ['BUY', 'SELL'].includes(String(trade.side).toUpperCase()) ? t(String(trade.side).toLowerCase()) : trade.side }}
               </span>
             </td>
             <td>{{ trade.symbol }}</td>
@@ -57,6 +58,6 @@ function formatTradeTime(value) {
         </tbody>
       </table>
     </div>
-    <div v-else class="empty-trades">No trade records</div>
+    <div v-else class="empty-trades">{{ t('emptyTrades') }}</div>
   </section>
 </template>

@@ -5,6 +5,7 @@ import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { sampleReport } from "./sampleReport.js";
+import { language, t, toggleLanguage } from "./i18n.js";
 
 const storageKey = "totalview.flexCredentials";
 const numbersHidden = ref(false);
@@ -24,12 +25,12 @@ function readCredentials() {
 const saved = ref(readCredentials());
 const hasCredentials = computed(() => Boolean(saved.value.token && saved.value.queryId));
 const loginOpen = ref(!hasCredentials.value);
-const demo = ref(!hasCredentials.value);
+const demo = ref(true);
 const busy = ref(false);
 const error = ref("");
 const avatar = ref(null);
-const report = ref(demo.value ? sampleReport : null);
-const fxRate = ref(demo.value ? 7.2 : null);
+const report = ref(sampleReport);
+const fxRate = ref(7.2);
 const costFxRate = ref(localStorage.getItem("costFxRate") || 7.25);
 const sortedHoldings = computed(() =>
   [...(report.value?.holdings || [])].sort((a, b) => Number(b.positionValue) - Number(a.positionValue))
@@ -74,7 +75,7 @@ async function saveSettings(credentials, costRate) {
     costFxRate.value = costRate;
     await closeAccount();
   } catch {
-    error.value = "保存失败，请检查浏览器是否允许本地存储。";
+    error.value = t("saveFailed");
   }
 }
 
@@ -97,7 +98,7 @@ async function sync(credentials) {
     report.value = data;
     loadExchangeRate();
   } catch (cause) {
-    error.value = `同步失败：${cause.message}`;
+    error.value = `${t("syncFailed")}：${cause.message}`;
   } finally {
     busy.value = false;
   }
@@ -109,15 +110,21 @@ async function sync(credentials) {
   <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials"
     :cost-rate="costFxRate" :busy="busy" :error="error"
     @submit="saveSettings" @cancel="closeAccount" @skip="skipLogin" />
-  <main class="phone" aria-label="股票持仓页面">
+  <main class="phone" :aria-label="t('overview')">
     <header class="topbar">
       <div class="title">
-        <span>Portfolio</span>
-        <h1>IBKR Position</h1>
+        <h1>{{ t('title') }}<span class="brand-period">.</span></h1>
+        <p>{{ t('subtitle') }}</p>
       </div>
-      <button ref="avatar" type="button" class="nav-dot account-avatar" :disabled="busy" aria-label="查看和修改账户凭据" @click="openAccount">
-        <span aria-hidden="true"></span>
-      </button>
+      <div class="header-actions">
+        <button type="button" class="language-button" :aria-label="language === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLanguage">{{ language === 'zh' ? 'EN' : '中' }}</button>
+        <button ref="avatar" type="button" class="nav-dot account-avatar" :disabled="busy" :aria-label="t('account')" @click="openAccount">
+          <svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
+            <path fill="#294e3d" d="M1 1h1v1H1zM5 1h1v1H5zM2 2h3v1H2zM1 3h5v1H1zM1 4h1v1H1zM5 4h1v1H5zM2 5h3v1H2z"/>
+            <path fill="#d29268" d="M3 1h1v1H3zM3 4h1v1H3z"/>
+          </svg>
+        </button>
+      </div>
     </header>
     <div class="report-tools">
       <p v-if="error && !loginOpen" role="alert">{{ error }}</p>
@@ -125,6 +132,7 @@ async function sync(credentials) {
     <PortfolioSummary :holdings="sortedHoldings" :cash-balances="report?.cashBalances || []"
       :fx-rate="fxRate" :cost-fx-rate="costFxRate" :ready="Boolean(report)"
       :to-date="report?.toDate"
+      :demo="demo"
       :can-refresh="Boolean(saved.token)" :busy="busy" @refresh="hasCredentials ? sync(saved) : openAccount()" />
     <template v-if="report">
       <HoldingsGrid :holdings="sortedHoldings" :cash-balances="report.cashBalances" />

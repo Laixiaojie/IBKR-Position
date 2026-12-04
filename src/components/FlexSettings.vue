@@ -1,4 +1,5 @@
 <script setup>
+import { t, language, toggleLanguage } from "../i18n.js";
 import { onMounted, onUnmounted, ref } from "vue";
 
 const props = defineProps({
@@ -39,33 +40,34 @@ function submit() {
   <dialog ref="dialog" class="access-page" aria-labelledby="access-title" @cancel.prevent="dismiss">
     <section class="access-sheet" aria-labelledby="access-title">
       <header class="access-brand">
-        <span>IBKR Position</span>
-        <button v-if="editing" type="button" :disabled="busy" @click="$emit('cancel')">返回持仓 ↗</button>
-        <button type="button" class="skip-button" :disabled="busy" @click="$emit('skip')">skip</button>
+        <span>{{ t('title') }}</span>
+        <button v-if="editing" type="button" :disabled="busy" @click="$emit('cancel')">{{ t('back') }}</button>
+        <button type="button" class="skip-button" :disabled="busy" @click="$emit('skip')">{{ t('skip') }}</button>
       </header>
-      <h1 id="access-title">{{ editing ? '账户凭据' : '登录持仓面板' }}</h1>
-      <p class="access-note">保存账户凭据和成本汇率后，点击资产卡片右上角的刷新按钮同步持仓。</p>
+      <h1 id="access-title">{{ editing ? t('account') : t('loginTitle') }}</h1>
+      <p class="access-note">{{ t('accountNote') }}</p>
+      <button type="button" class="dialog-language" @click="toggleLanguage">{{ language === 'zh' ? 'English' : '中文' }}</button>
       <form @submit.prevent="submit">
         <div class="field">
           <label for="flex-token">Flex Token</label>
           <div class="token-input">
             <input id="flex-token" v-model.trim="token" :type="visible ? 'text' : 'password'"
-              :disabled="busy" required autocomplete="off" spellcheck="false" placeholder="输入访问令牌">
-            <button type="button" :aria-pressed="visible" @click="visible = !visible">{{ visible ? '隐藏' : '显示' }}</button>
+              :disabled="busy" required autocomplete="off" spellcheck="false" :placeholder="t('tokenPlaceholder')">
+            <button type="button" :aria-pressed="visible" @click="visible = !visible">{{ visible ? t('conceal') : t('reveal') }}</button>
           </div>
         </div>
         <div class="field">
           <label for="flex-query">Query ID</label>
           <input id="flex-query" v-model.trim="queryId" :disabled="busy" required inputmode="numeric"
-            autocomplete="off" placeholder="输入查询模板 ID">
+            autocomplete="off" :placeholder="t('queryPlaceholder')">
         </div>
         <div class="field">
-          <label for="cost-rate">成本汇率 · USD/CNY</label>
+          <label for="cost-rate">{{ t('costRate') }}</label>
           <input id="cost-rate" v-model="rate" type="number" min="0.0001" step="any" :disabled="busy" inputmode="decimal" required>
         </div>
         <p v-if="error" role="alert" class="access-error">{{ error }}</p>
         <button type="submit" class="access-submit" :disabled="busy || !token || !queryId">
-          保存
+          {{ t('save') }}
           <span aria-hidden="true">→</span>
         </button>
       </form>
@@ -126,6 +128,7 @@ function submit() {
   letter-spacing: -.04em;
 }
 .access-note { margin: 0 0 32px; color: #4f6153; font-size: 13px; line-height: 1.7; }
+.dialog-language { border: 0; background: transparent; color: #315a41; padding: 8px 0; margin: -16px 0 16px; min-height: 44px; cursor: pointer; }
 form { display: grid; gap: 20px; }
 .field label { color: #385441; font: 600 13px/1.5 "Courier New", "Microsoft YaHei", monospace; }
 .field input {
