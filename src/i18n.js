@@ -4,8 +4,12 @@ let initialLanguage = "zh";
 try { initialLanguage = localStorage.getItem("totalview.language") === "en" ? "en" : "zh"; } catch {}
 export const language = ref(initialLanguage);
 const messages = {
+  toCny: ["按当前汇率显示人民币", "Convert to CNY using the current rate"], toUsd: ["显示美元", "Show USD"],
+  loadingRate: ["获取汇率中…", "Loading exchange rate…"],
+  rateFailed: ["汇率不可用，暂时无法换算人民币，请点击刷新按钮重试。", "Exchange rate unavailable. Use the refresh button to retry before converting to CNY."],
+  rateDate: ["汇率日期", "Rate date"],
   darkMode: ["切换深色模式", "Switch to dark mode"], lightMode: ["切换浅色模式", "Switch to light mode"],
-  title: ["资产手记", "Asset journal"], subtitle: ["你的投资，一目了然", "Your portfolio, in perspective"],
+  title: ["慈善日记", "Charity Diary"], subtitle: ["慈善事业，一目了然", "Your Charity, clear as day"],
   account: ["账户设置", "Account settings"], overview: ["资产总览", "Portfolio overview"],
   asOf: ["截至", "As of"], demo: ["示例组合", "Demo portfolio"], equity: ["净资产", "Net equity"],
   show: ["显示数字", "Show numbers"], hide: ["隐藏数字", "Hide numbers"],

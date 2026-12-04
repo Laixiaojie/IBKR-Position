@@ -4,6 +4,8 @@ import { computed } from "vue";
 import { formatNumber, formatPercent } from "../format.js";
 import { usePrivacy } from "../usePrivacy.js";
 const { displayNumber } = usePrivacy();
+import { useCurrency } from "../useCurrency.js";
+const { currency, formatMoney } = useCurrency();
 
 const props = defineProps({ trades: Array });
 const sortedTrades = computed(() => [...props.trades].sort((a, b) => {
@@ -20,7 +22,7 @@ function formatTradeTime(value) {
 
 <template>
   <div class="section-head">
-    <h2>{{ t('trades') }}</h2>
+    <h2>{{ t('trades') }}</h2><span>{{ currency }}</span>
   </div>
 
   <section class="trades-panel" :aria-label="t('trades')">
@@ -48,10 +50,10 @@ function formatTradeTime(value) {
             </td>
             <td>{{ trade.symbol }}</td>
             <td>{{ displayNumber(trade.tradeDate) }}</td>
-            <td class="trade-number">{{ displayNumber(formatNumber(trade.tradePrice, 3)) }}</td>
+            <td class="trade-number">{{ displayNumber(formatMoney(trade.tradePrice)) }}</td>
             <td class="trade-number">{{ displayNumber(formatNumber(trade.quantity)) }}</td>
-            <td class="trade-number">{{ displayNumber(formatNumber(trade.ibCommission, 3)) }}</td>
-            <td class="trade-number">{{ displayNumber(formatNumber(trade.proceeds, 2)) }}</td>
+            <td class="trade-number">{{ displayNumber(formatMoney(trade.ibCommission)) }}</td>
+            <td class="trade-number">{{ displayNumber(formatMoney(trade.proceeds)) }}</td>
             <td class="trade-number">{{ displayNumber(formatPercent(trade.weight)) }}</td>
             <td>{{ displayNumber(formatTradeTime(trade.dateTime)) }}</td>
           </tr>

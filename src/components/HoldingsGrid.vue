@@ -1,9 +1,11 @@
 <script setup>
 import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { formatCurrency, formatNumber, formatPercent } from "../format.js";
+import { formatNumber, formatPercent } from "../format.js";
 import { usePrivacy } from "../usePrivacy.js";
 const { numbersHidden, displayNumber } = usePrivacy();
+import { useCurrency } from "../useCurrency.js";
+const { currency, formatMoney } = useCurrency();
 
 const props = defineProps({
   holdings: { type: Array, default: () => [] },
@@ -145,7 +147,8 @@ function profitPercent(holding) {
 
 function formatSignedCurrency(amount) {
   if (amount === null) return "—";
-  return (amount >= 0 ? "+" : "") + formatCurrency(amount);
+  const formatted = formatMoney(amount);
+  return formatted === "—" ? formatted : (amount >= 0 ? "+" : "") + formatted;
 }
 </script>
 
@@ -158,7 +161,7 @@ function formatSignedCurrency(amount) {
     :aria-roledescription="t('carousel')" tabindex="0"
     @pointerenter="hovering = $event.pointerType === 'mouse'"
     @pointerleave="hovering = false"
-    :class="{ dragging: touching }"
+    :class="{ dragging: touching, 'currency-cny': currency === 'CNY' }"
     @pointerdown="startDrag" @pointermove="drag" @lostpointercapture="releaseTouch"
     @scroll.passive="trackScroll">
     <article
@@ -181,7 +184,7 @@ function formatSignedCurrency(amount) {
       </div>
       <div class="holding-totals">
         <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(profitPercent(holding)) }}</div>
-        <div class="holding-value" :aria-label="holding.isCash ? t('cash') : t('pnl')">{{ displayNumber(holding.isCash ? formatCurrency(holding.positionValue) : formatSignedCurrency(profitAmount(holding))) }}</div>
+        <div class="holding-value" :aria-label="holding.isCash ? t('cash') : t('pnl')">{{ displayNumber(holding.isCash ? formatMoney(holding.positionValue) : formatSignedCurrency(profitAmount(holding))) }}</div>
       </div>
       <span class="allocation-label" :aria-label="`${t('allocation')} ${displayNumber(formatPercent(holding.weight))}`">{{ displayNumber(formatPercent(holding.weight)) }}</span>
     </article>
@@ -338,6 +341,7 @@ function formatSignedCurrency(amount) {
   overflow-wrap: anywhere;
 }
 .holding-change { color: var(--change); position: absolute; left: 12px; right: 12px; bottom: 42px; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.currency-cny .holding-value { font-size: clamp(12px, 10cqi, 15px); }
 .holding-quantity {
   margin-top: 7px;
   font-size: 11px;

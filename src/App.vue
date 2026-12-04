@@ -32,20 +32,45 @@ const error = ref("");
 const avatar = ref(null);
 const report = ref(sampleReport);
 const fxRate = ref(7.2);
+const displayCurrency = ref("USD");
+const rateBusy = ref(false);
+const fxDate = ref("");
+provide("displayCurrency", displayCurrency);
+provide("displayFxRate", fxRate);
 const costFxRate = ref(localStorage.getItem("costFxRate") || 7.25);
 const sortedHoldings = computed(() =>
   [...(report.value?.holdings || [])].sort((a, b) => Number(b.positionValue) - Number(a.positionValue))
 );
 
 async function loadExchangeRate() {
+  rateBusy.value = true;
   try {
     const response = await fetch("/api/exchange-rate?base=USD&symbols=CNY");
     if (!response.ok) throw new Error("Exchange rate unavailable");
     const data = await response.json();
-    fxRate.value = Number(data.rates?.CNY) || null;
+    const rate = Number(data.rates?.CNY);
+    if (!Number.isFinite(rate) || rate <= 0) throw new Error("Invalid exchange rate");
+    fxRate.value = rate;
+    fxDate.value = data.date || "";
+    return true;
   } catch {
     fxRate.value = null;
+    fxDate.value = "";
+    return false;
+  } finally {
+    rateBusy.value = false;
   }
+}
+
+function toggleCurrency() {
+  if (rateBusy.value || busy.value) return;
+  if (displayCurrency.value === "CNY") {
+    displayCurrency.value = "USD";
+    return;
+  }
+  error.value = "";
+  if (Number.isFinite(fxRate.value) && fxRate.value > 0) displayCurrency.value = "CNY";
+  else error.value = t("rateFailed");
 }
 
 function openAccount() {
@@ -64,6 +89,8 @@ async function closeAccount() {
 async function skipLogin() {
   report.value = sampleReport;
   fxRate.value = 7.2;
+  fxDate.value = "";
+  displayCurrency.value = "USD";
   demo.value = true;
   await closeAccount();
 }
@@ -97,7 +124,7 @@ async function sync(credentials) {
     const data = await response.json();
     demo.value = false;
     report.value = data;
-    loadExchangeRate();
+    if (!await loadExchangeRate()) error.value = t("rateFailed");
   } catch (cause) {
     error.value = `${t("syncFailed")}：${cause.message}`;
   } finally {
@@ -141,6 +168,7 @@ async function sync(credentials) {
       :fx-rate="fxRate" :cost-fx-rate="costFxRate" :ready="Boolean(report)"
       :to-date="report?.toDate"
       :demo="demo"
+      :rate-busy="rateBusy"  @currency-toggle="toggleCurrency"
       :can-refresh="Boolean(saved.token)" :busy="busy" @refresh="hasCredentials ? sync(saved) : openAccount()" />
     <template v-if="report">
       <HoldingsGrid :holdings="sortedHoldings" :cash-balances="report.cashBalances" />
