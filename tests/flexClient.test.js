@@ -39,10 +39,10 @@ test("selected end date controls the month range and rejects invalid/future date
     assert.throws(() => flexDateRange(now, value), { code: "invalidEndDate" });
   const calls = [];
   const report = await fetchFrontendStatement({ token: "test", queryId: "77", fromDate: "2026-10-15", toDate: "2026-12-07" }, {
-    now, wait: async () => {}, fetcher: async url => { calls.push(new URL(url, "http://localhost")); return reply(calls.length === 1 ? success : statement); }
+    now, wait: async () => {}, fetcher: async (url, options) => { calls.push(JSON.parse(options.body)); return reply(calls.length === 1 ? success : statement); }
   });
-  assert.equal(calls[0].searchParams.get("td"), "20261207");
-  assert.equal(calls[0].searchParams.get("fd"), "20261015");
+  assert.equal(calls[0].td, "20261207");
+  assert.equal(calls[0].fd, "20261015");
   assert.equal(report.fromDate, "20261015");
   assert.equal(report.toDate, "20261207");
 });
@@ -63,21 +63,21 @@ test("end dates reject weekends and defaults step back to Friday", () => {
   assert.equal(flexDateRange(now, '2026-12-07', '2026-12-06').fromDate, '20261206');
 });
 
-test("frontend flow uses same-origin Vite proxy, reference code, and retries pending reports", async () => {
+test("frontend posts credentials in the body, follows reference code and retries pending reports", async () => {
   const calls = [], waits = [], responses = [success, pending, statement];
   const result = await fetchFrontendStatement({ token: "test&token", queryId: "77" }, {
-    fetcher: async (url, options) => { calls.push({ url: new URL(url, "http://localhost:5173"), options }); return reply(responses.shift()); },
+    fetcher: async (url, options) => { calls.push({ url: new URL(url), params: JSON.parse(options.body), options }); return reply(responses.shift()); },
     wait: async ms => waits.push(ms), now: new Date(2026, 11, 9)
   });
   assert.equal(calls.length, 3);
-  assert.equal(calls[0].url.searchParams.get("t"), "test&token");
-  assert.equal(calls[0].url.searchParams.get("q"), "77");
-  assert.equal(calls[1].url.searchParams.get("q"), "123456");
-  assert.equal(calls[0].url.searchParams.get("fd"), "20261108");
-  assert.equal(calls[1].url.searchParams.has("fd"), false);
-  assert.equal(calls[1].url.searchParams.has("td"), false);
-  assert.ok(calls.every(call => call.url.origin === "http://localhost:5173" && call.url.pathname.startsWith("/ibkr-flex/")));
-  assert.ok(calls.every(call => call.options.credentials === "omit"));
+  assert.equal(calls[0].params.t, "test&token");
+  assert.equal(calls[0].params.q, "77");
+  assert.equal(calls[1].params.q, "123456");
+  assert.equal(calls[0].params.fd, "20261108");
+  assert.equal("fd" in calls[1].params, false);
+  assert.equal("td" in calls[1].params, false);
+  assert.ok(calls.every(call => call.url.protocol === "https:" && call.url.pathname.startsWith("/ibkr-flex/") && !call.url.search));
+  assert.ok(calls.every(call => call.options.credentials === "omit" && call.options.method === "POST"));
   assert.deepEqual(waits, [2000, 3000]);
   assert.equal(result.toDate, "20261208");
   assert.equal(result.holdings.length, 2);
@@ -107,5 +107,5 @@ test("SendRequest 1003 explains the failed stage and does not invent a reference
     wait: async () => {}
   }), { code: "IBKR 1003", stage: "SendRequest" });
   assert.equal(calls.length, 1);
-  assert.ok(calls[0].startsWith("/ibkr-flex/SendRequest?"));
+  assert.ok(new URL(calls[0]).pathname === "/ibkr-flex/SendRequest");
 });

@@ -9,10 +9,9 @@ const props = defineProps({
   costRate: [String, Number],
   editing: Boolean,
   busy: Boolean,
-  error: String,
-  requestMode: { type: String, default: "proxy" }
+  error: String
 });
-const emit = defineEmits(["submit", "cancel", "skip", "mode-toggle"]);
+const emit = defineEmits(["submit", "cancel", "skip"]);
 const token = ref(props.saved.token);
 const queryId = ref(props.saved.queryId);
 const maxEndDate = flexDateRange().toDate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
@@ -100,14 +99,7 @@ function submit() {
           <label for="cost-rate">{{ t('costRate') }}</label>
           <input id="cost-rate" v-model="rate" type="number" min="0.0001" step="any" :disabled="busy" inputmode="decimal" required>
         </div>
-        <div class="request-mode">
-          <button type="button" class="mode-toggle" :disabled="busy" :aria-pressed="requestMode === 'frontend'"
-            aria-describedby="request-mode-note" @click="$emit('mode-toggle')">
-            <span>{{ t('directMode') }}</span>
-            <span class="mode-state">{{ t(requestMode === 'frontend' ? 'enabled' : 'disabled') }}</span>
-          </button>
-          <p id="request-mode-note">{{ t(requestMode === 'frontend' ? 'directNote' : 'proxyNote') }}</p>
-        </div>
+        <p class="field-note">{{ t('localHistoryNote') }}</p>
         <p v-if="error" role="alert" class="access-error">{{ error }}</p>
         <button type="submit" class="access-submit" :disabled="busy || !token || !queryId || Boolean(dateError)">
           {{ t('save') }}
@@ -195,12 +187,6 @@ form { display: grid; gap: 20px; }
 .token-input { position: relative; }
 .token-input input { padding-right: 58px; }
 .token-input button { position: absolute; right: 3px; top: 1px; padding-inline: 10px; }
-.mode-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 46px; padding: 10px 12px; border: 1px solid var(--input-border); border-radius: 6px; background: var(--input-bg); color: var(--dialog-ink); font: inherit; font-size: 13px; cursor: pointer; }
-.mode-toggle[aria-pressed="true"] { border-color: var(--dialog-accent); }
-.mode-state { color: var(--dialog-accent); font-weight: 700; flex-shrink: 0; }
-.mode-toggle:disabled { opacity: .5; cursor: wait; }
-.mode-toggle:enabled:hover { border-color: var(--dialog-accent); }
-.request-mode p { margin: 8px 0 0; color: var(--dialog-muted); font-size: 12px; line-height: 1.6; }
 .access-submit {
   display: flex;
   align-items: center;

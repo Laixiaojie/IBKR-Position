@@ -1,4 +1,4 @@
-const FLEX_BASE = "/ibkr-flex";
+import { proxyOrigin } from "./proxyConfig.js";
 
 const schemas = {
   cashBalances: { currencyPrimary: "CurrencyPrimary", netCashBalanceSLB: "NetCashBalanceSLB", netCashBalanceSLBSecurities: "NetCashBalanceSLBSecurities", netCashBalanceSLBCommodities: "NetCashBalanceSLBCommodities" },
@@ -68,7 +68,7 @@ export function flexDateRange(now = new Date(), selectedDate = "", selectedStart
 // Only read protocol control fields. Never use the response URL or display raw XML/token.
 const field = (text, name) => text.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, "i"))?.[1] || "";
 
-export async function fetchFrontendStatement(credentials, { fetcher = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = new Date() } = {}) {
+export async function fetchFrontendStatement(credentials, { fetcher = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = new Date(), proxyBase = proxyOrigin } = {}) {
   const dates = flexDateRange(now, credentials.toDate, credentials.fromDate);
   async function request(endpoint, query) {
     const params = new URLSearchParams({ t: credentials.token, q: query, v: "3" });
@@ -77,7 +77,9 @@ export async function fetchFrontendStatement(credentials, { fetcher = fetch, wai
       params.set("td", dates.toDate);
     }
     try {
-      const response = await fetcher(`${FLEX_BASE}/${endpoint}?${params}`, {
+      const response = await fetcher(`${proxyBase}/ibkr-flex/${endpoint}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.fromEntries(params)),
         credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: AbortSignal.timeout(30000)
       });
       if (!response.ok) throw failure(`HTTP ${response.status}`, endpoint);

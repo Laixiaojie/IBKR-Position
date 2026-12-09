@@ -1,95 +1,128 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import worker, { collectSnapshot, safeFailure } from '../cloudflare/worker.js';
-import { previousTradingDate } from '../cloudflare/tradingCalendar.js';
+import worker, { forwardRequest } from '../cloudflare/worker.js';
+import { fetchFrontendStatement } from '../src/flexClient.js';
+import { recordEquity, readEquityHistory, saveEquityHistory } from '../src/equityHistory.js';
 
-const now = new Date('2026-12-09T14:00:00Z');
-const success = '<Status>Success</Status><ReferenceCode>123456</ReferenceCode><Url>https://untrusted.invalid</Url>';
-const pending = '<ErrorCode>1019</ErrorCode>';
-const statement = 'CurrencyPrimary|NetCashBalanceSLB\nUSD|200\nBASE_SUMMARY|200\nSymbol|Quantity|PositionValue\nTEST|2|1000\n';
-function database() {
-  const batches = [];
-  return { batches,
-    prepare: sql => ({ bind: (...values) => ({ sql, values }) }),
-    batch: async statements => { batches.push(statements); return statements.map(() => ({ success: true })); }
-  };
-}
-const envFor = db => ({ DB: db, FLEX_TOKEN: '12345', FLEX_QUERY_ID: '77' });
+const origin = 'https://laixiaojie.github.io';
+const env = { ALLOWED_ORIGINS: `${origin},http://localhost:5173` };
+const params = { t: '123456', q: '77', v: '3', fd: '20261108', td: '20261208' };
+const request = (path = '/ibkr-flex/SendRequest', body = params, extra = {}) => new Request(`https://proxy.example${path}`, {
+  method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...extra
+});
+const unexpected = async () => { assert.fail('Upstream must not be called'); };
 
-test('schedule is daily 22:00 Shanghai and has no public data routes', async () => {
-  const config = JSON.parse(readFileSync(new URL('../cloudflare/wrangler.jsonc', import.meta.url)));
-  assert.deepEqual(config.triggers.crons, ['0 14 * * *']);
-  assert.equal(config.workers_dev, false);
-  assert.equal((await worker.fetch()).status, 404);
+test('CORS allows the configured site and local dev; rejects unrelated sites and preflight headers', async () => {
+  for (const allowed of [origin, 'http://localhost:5173']) {
+    const response = await forwardRequest(request(undefined, undefined, { method: 'OPTIONS', body: undefined,
+      headers: { Origin: allowed, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type' }
+    }), env, unexpected);
+    assert.equal(response.status, 204);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), allowed);
+    assert.equal(response.headers.get('Access-Control-Allow-Methods'), 'POST');
+    assert.equal(response.headers.get('Vary'), 'Origin');
+  }
+  for (const headers of [{}, { Origin: 'https://evil.example' }, { Origin: 'null' }]) {
+    const response = await forwardRequest(request(undefined, undefined, { headers }), env, unexpected);
+    assert.equal(response.status, 403);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+  }
+  const rejected = await forwardRequest(request(undefined, undefined, { method: 'OPTIONS', body: undefined,
+    headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'Authorization' }
+  }), env, unexpected);
+  assert.equal(rejected.status, 403);
 });
 
-test('calendar skips weekends and US holidays, keeps early-close trading days', () => {
-  for (const [timestamp, expected] of [
-    ['2026-12-09T14:00:00Z', '2026-12-08'],
-    ['2026-12-07T14:00:00Z', '2026-12-04'],
-    ['2026-12-06T14:00:00Z', '2026-12-04'],
-    ['2026-12-28T14:00:00Z', '2026-12-24'],
-    ['2027-01-04T14:00:00Z', '2026-12-31'],
-    ['2027-03-29T14:00:00Z', '2027-03-25'],
-    ['2028-01-03T14:00:00Z', '2027-12-31'],
-    ['2026-11-28T14:00:00Z', '2026-11-27']
-  ]) assert.equal(previousTradingDate(new Date(timestamp)), expected);
-  assert.throws(() => previousTradingDate(new Date('2029-01-03T14:00:00Z')), /calendar needs updating/);
-});
-
-test('requests report then reference code, retries pending and saves raw report plus USD equity atomically', async () => {
-  const db = database(), calls = [], replies = [success, pending, statement];
-  const result = await collectSnapshot(envFor(db), { now, wait: async () => {},
-    fetcher: async (url, options) => { calls.push({ url: new URL(url), options }); return new Response(replies.shift()); }
+test('forwards only allowed parameters to fixed IBKR upstream and streams raw response without cookies', async () => {
+  const raw = '<Status>Success</Status><ReferenceCode>999</ReferenceCode>';
+  const response = await forwardRequest(request(), env, async (url, options) => {
+    const target = new URL(url);
+    assert.equal(target.origin, 'https://ndcdyn.interactivebrokers.com');
+    assert.equal(target.pathname, '/AccountManagement/FlexWebService/SendRequest');
+    assert.deepEqual(Object.fromEntries(target.searchParams), params);
+    assert.equal(options.redirect, 'manual');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers.Cookie, undefined);
+    return new Response(raw, { headers: { 'Set-Cookie': 'upstream=secret', 'Cache-Control': 'public' } });
   });
-  assert.deepEqual(result, { reportDate: '2026-12-08' });
-  assert.equal(calls.length, 3);
-  assert.ok(calls.every(call => call.url.origin === 'https://ndcdyn.interactivebrokers.com' && call.options.redirect === 'error'));
-  assert.equal(calls[0].url.searchParams.get('q'), '77');
-  assert.equal(calls[0].url.searchParams.get('fd'), '20261208');
-  assert.equal(calls[0].url.searchParams.get('td'), '20261208');
-  assert.equal(calls[1].url.searchParams.get('q'), '123456');
-  assert.equal(calls[1].url.searchParams.has('td'), false);
-  assert.equal(db.batches.length, 1);
-  assert.equal(db.batches[0].length, 3);
-  assert.deepEqual(db.batches[0][0].values, ['77', '2026-12-08', 1200, now.toISOString()]);
-  assert.equal(JSON.parse(db.batches[0][1].values[3]).rawStatement, statement);
-  assert.ok(!JSON.stringify(db.batches).includes('12345"'));
+  assert.equal(await response.text(), raw);
+  assert.equal(response.headers.get('Set-Cookie'), null);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
 });
 
-test('failed, incomplete and invalid reports never write zero equity or prune history', async () => {
-  for (const report of [
-    '<ErrorCode>1003</ErrorCode>',
-    'CurrencyPrimary|NetCashBalanceSLB\nUSD|200\n',
-    'Symbol|Quantity|PositionValue\nTEST|2|1000\n',
-    statement.replace('TEST|2|1000', 'TEST|2|bad'),
-    statement.replace('BASE_SUMMARY|200', 'BASE_SUMMARY|bad')
+test('rejects arbitrary hosts, extra parameters, query credentials, wrong methods and malformed or oversized bodies', async () => {
+  for (const body of [null, [], { ...params, url: 'https://evil.example' }, { ...params, t: '' },
+    { ...params, v: '4' }, { ...params, fd: '20260230' }, { ...params, fd: '20261209' }]) {
+    assert.equal((await forwardRequest(request(undefined, body), env, unexpected)).status, 400);
+  }
+  assert.equal((await forwardRequest(request('/ibkr-flex/GetStatement', params), env, unexpected)).status, 400);
+  assert.equal((await forwardRequest(request('/ibkr-flex/SendRequest?t=123456'), env, unexpected)).status, 400);
+  assert.equal((await forwardRequest(request('/other'), env, unexpected)).status, 404);
+  assert.equal((await forwardRequest(request(undefined, undefined, { method: 'GET', body: undefined }), env, unexpected)).status, 405);
+  assert.equal((await forwardRequest(request(undefined, undefined, { body: '{' }), env, unexpected)).status, 400);
+  assert.equal((await forwardRequest(request(undefined, { ...params, t: '1'.repeat(5000) }), env, unexpected)).status, 400);
+});
+
+test('upstream errors and redirects never expose credentials, response bodies or Location', async () => {
+  for (const fetcher of [
+    async () => { throw new Error('https://upstream/?t=123456'); },
+    async () => new Response('123456', { status: 500 }),
+    async () => new Response(null, { status: 302, headers: { Location: 'https://evil.example/?t=123456' } })
   ]) {
-    const db = database(); let count = 0;
-    await assert.rejects(collectSnapshot(envFor(db), { now, wait: async () => {}, fetcher: async () => new Response(count++ ? report : success) }));
-    assert.equal(db.batches.length, 0);
+    const response = await forwardRequest(request(), env, fetcher);
+    assert.equal(response.status, 502);
+    assert.equal(await response.text(), 'Upstream unavailable');
+    assert.equal(response.headers.get('Location'), null);
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
   }
 });
 
-test('legitimate empty holdings and zero cash can be saved', async () => {
-  const db = database(); let count = 0;
-  await collectSnapshot(envFor(db), { now, wait: async () => {}, fetcher: async () => new Response(count++ ? 'CurrencyPrimary|NetCashBalanceSLB\nBASE_SUMMARY|0\nSymbol|Quantity|PositionValue\n' : success) });
-  assert.equal(db.batches[0][0].values[2], 0);
+test('exchange rate proxy has a fixed USD/CNY endpoint and no arbitrary URL forwarding', async () => {
+  const response = await forwardRequest(request('/fx-rates/latest', undefined, { method: 'GET', body: undefined }), env,
+    async (url) => {
+      assert.equal(url, 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=CNY');
+      return Response.json({ rates: { CNY: 7.2 } });
+    });
+  assert.equal((await response.json()).rates.CNY, 7.2);
+  assert.equal((await forwardRequest(request('/fx-rates/latest?url=https://evil.example', undefined,
+    { method: 'GET', body: undefined }), env, unexpected)).status, 400);
 });
 
-test('pending polling is bounded and network errors do not expose token-bearing URLs', async () => {
-  const db = database(); let count = 0;
-  await assert.rejects(collectSnapshot(envFor(db), { now, wait: async () => {}, fetcher: async () => new Response(count++ ? pending : success) }), { code: 'directPending' });
-  assert.equal(count, 7);
-  assert.equal(db.batches.length, 0);
-  await assert.rejects(collectSnapshot(envFor(db), { now, fetcher: async url => { throw new Error(url); } }), { code: 'directNetwork' });
-  assert.equal(safeFailure(new Error('https://example.invalid/?t=private-value')), 'Unexpected collection or database failure');
-  assert.equal(safeFailure({ code: 'IBKR 1015' }), 'IBKR 1015');
+test('frontend sends both requests, retries pending, parses locally and persists equity by date', async () => {
+  const calls = [];
+  const raw = 'CurrencyPrimary|NetCashBalanceSLB\nBASE_SUMMARY|50\nSymbol|Quantity|PositionValue\nAAA|2|100\n';
+  const responses = ['<Status>Success</Status><ReferenceCode>987</ReferenceCode><Url>https://evil.example</Url>',
+    '<ErrorCode>1019</ErrorCode>', raw];
+  const report = await fetchFrontendStatement({ token: '123456', queryId: '77' }, {
+    now: new Date(2026, 11, 9), wait: async () => {}, proxyBase: 'https://proxy.example',
+    fetcher: (url, options) => {
+      assert.equal(new URL(url).search, '');
+      return forwardRequest(new Request(url, { ...options, headers: { ...options.headers, Origin: origin } }), env,
+        async upstream => { calls.push(new URL(upstream)); return new Response(responses.shift()); });
+    }
+  });
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].searchParams.get('q'), '77');
+  assert.equal(calls[1].searchParams.get('q'), '987');
+  assert.equal(calls[2].pathname, '/AccountManagement/FlexWebService/GetStatement');
+  assert.equal(report.rawStatement, raw);
+  const data = new Map();
+  const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) };
+  saveEquityHistory('77', recordEquity([], report), storage);
+  assert.deepEqual(readEquityHistory('77', storage), [{ date: '2026-12-08', value: 150 }]);
+  assert.ok([...data.values()].every(value => !value.includes('123456')));
 });
 
-test('invalid secrets fail before any request or database mutation', async () => {
-  let called = false;
-  await assert.rejects(collectSnapshot({ DB: database() }, { now, fetcher: async () => { called = true; } }), /Configure DB/);
-  assert.equal(called, false);
+test('deployment has no database or scheduler; health check needs no credentials', async () => {
+  const config = JSON.parse(readFileSync(new URL('../cloudflare/wrangler.jsonc', import.meta.url)));
+  assert.equal(config.workers_dev, true);
+  assert.deepEqual(config.triggers.crons, []);
+  assert.equal(config.d1_databases, undefined);
+  assert.equal(worker.scheduled, undefined);
+  assert.equal(config.observability.traces.enabled, false);
+  const response = await worker.fetch(new Request('https://proxy.example/health'), env, {});
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'ok');
 });

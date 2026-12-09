@@ -5,6 +5,7 @@ import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { fetchFrontendStatement } from "./flexClient.js";
+import { proxyOrigin } from "./proxyConfig.js";
 import { sampleReport, sampleEquityHistory } from "./sampleReport.js";
 import { readEquityHistory, recordEquity, saveEquityHistory } from "./equityHistory.js";
 import { language, t, toggleLanguage } from "./i18n.js";
@@ -27,20 +28,6 @@ function readCredentials() {
   }
 }
 
-const modeKey = "totalview.requestMode";
-function readRequestMode() {
-  try { return ["direct", "frontend"].includes(localStorage.getItem(modeKey)) ? "frontend" : "proxy"; } catch { return "proxy"; }
-}
-const requestMode = ref(readRequestMode());
-function toggleRequestMode() {
-  if (busy.value) return;
-  const next = requestMode.value === "frontend" ? "proxy" : "frontend";
-  try {
-    localStorage.setItem(modeKey, next);
-    requestMode.value = next;
-    error.value = "";
-  } catch { error.value = t("saveFailed"); }
-}
 const saved = ref(readCredentials());
 const hasCredentials = computed(() => Boolean(saved.value.token && saved.value.queryId));
 const loginOpen = ref(!hasCredentials.value);
@@ -65,7 +52,9 @@ const sortedHoldings = computed(() =>
 async function loadExchangeRate() {
   rateBusy.value = true;
   try {
-    const response = await fetch(requestMode.value === "frontend" ? "/fx-rates/latest?base=USD&symbols=CNY" : "/api/exchange-rate?base=USD&symbols=CNY", { signal: AbortSignal.timeout(30000) });
+    const response = await fetch(`${proxyOrigin}/fx-rates/latest`, {
+      credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: AbortSignal.timeout(30000)
+    });
     if (!response.ok) throw new Error("Exchange rate unavailable");
     const data = await response.json();
     const rate = Number(data.rates?.CNY);
@@ -132,21 +121,7 @@ async function sync(credentials) {
   busy.value = true;
   error.value = "";
   try {
-    let data;
-    if (requestMode.value === "frontend") {
-      data = await fetchFrontendStatement(credentials);
-    } else {
-    const response = await fetch("/api/flex-statement", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(credentials)
-    });
-    if (!response.ok) {
-      const details = await response.json().catch(() => ({}));
-      throw new Error(details.error || `HTTP ${response.status}`);
-    }
-    data = await response.json();
-    }
+    const data = await fetchFrontendStatement(credentials);
     demo.value = false;
     report.value = data;
     equityHistory.value = recordEquity(readEquityHistory(credentials.queryId), data);
@@ -164,8 +139,7 @@ async function sync(credentials) {
 
 <template>
   <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials"
-    :cost-rate="costFxRate" :busy="busy" :error="error" :request-mode="requestMode"
-    @mode-toggle="toggleRequestMode"
+    :cost-rate="costFxRate" :busy="busy" :error="error"
     @submit="saveSettings" @cancel="closeAccount" @skip="skipLogin" />
   <main class="phone" :aria-label="t('overview')">
     <header class="topbar">

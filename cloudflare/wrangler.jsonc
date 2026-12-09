@@ -2,18 +2,18 @@
   "name": "ibkr-position",
   "main": "worker.js",
   "compatibility_date": "2026-12-09",
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
   "triggers": {
-    "crons": ["0 14 * * *"]
+    "crons": []
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "ibkr-snapshots",
-      "database_id": "13393044-c19e-4727-b458-5ba45516b3c8",
-      "migrations_dir": "migrations"
-    }
-  ],
-  "observability": { "enabled": true }
+  "vars": {
+    "ALLOWED_ORIGINS": "https://laixiaojie.github.io,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
+  },
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
 }
