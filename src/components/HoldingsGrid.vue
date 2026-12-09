@@ -228,12 +228,16 @@ function formatSignedCurrency(amount) {
   --scale-inset: 7px;
   --label-bottom: clamp(0px, var(--weight), calc(100% - 20px));
 }
-.position-carousel .holding.up { --change: var(--green); }
+.position-carousel .holding.up {
+  --change: var(--green);
+  background: var(--holding-gain-surface);
+}
 .position-carousel .holding.down {
   --paper: var(--loss-paper);
   --paper-edge: var(--loss-border);
   --water-rgb: var(--loss-water);
   --change: var(--red);
+  background: var(--holding-loss-surface);
 }
 .position-carousel .holding.neutral {
   --paper: var(--neutral-paper);
@@ -261,19 +265,12 @@ function formatSignedCurrency(amount) {
 }
 .position-carousel .cash-position::before {
   inset: 4px;
-  border: 1px solid var(--gold-inner-border);
   border-radius: 12px;
   background-image: repeating-linear-gradient(0deg, rgba(255, 248, 215, .07) 0 .5px, transparent .5px 3px);
   background-size: 100% 100%;
 }
 .position-carousel .holding:not(.cash-position)::before {
-  background-image:
-    repeating-radial-gradient(ellipse at 125% 62%, transparent 0 11px, rgba(var(--water-rgb), .16) 11px 11.7px, rgba(255, 255, 255, var(--texture-highlight)) 11.7px 12.4px, transparent 12.4px 22px),
-    repeating-linear-gradient(135deg, transparent 0 4px, rgba(var(--water-rgb), .045) 4px 4.6px, transparent 4.6px 8px),
-    linear-gradient(145deg, rgba(255, 255, 255, var(--texture-shine)), transparent 48%, rgba(var(--water-rgb), .035));
-  background-size: 100% 100%;
-  background-position: center;
-  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, .15), #000 32%, #000 68%, rgba(0, 0, 0, .2));
+  display: none;
 }
 .cash-position .stock-symbol { letter-spacing: .035em; text-shadow: 0 1px 0 var(--gold-emboss); }
 .cash-position .stock-price { color: var(--gold-muted); }

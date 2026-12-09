@@ -4,6 +4,7 @@ import PortfolioSummary from "./components/PortfolioSummary.vue";
 import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
+import { fetchFrontendStatement } from "./flexClient.js";
 import { sampleReport } from "./sampleReport.js";
 import { language, t, toggleLanguage } from "./i18n.js";
 import { theme, toggleTheme } from "./theme.js";
@@ -16,13 +17,29 @@ function readCredentials() {
     const value = JSON.parse(localStorage.getItem(storageKey));
     return {
       token: typeof value?.token === "string" ? value.token.trim() : "",
-      queryId: String(value?.queryId || "").trim()
+      queryId: String(value?.queryId || "").trim(),
+      fromDate: typeof value?.fromDate === "string" ? value.fromDate : "",
+      toDate: typeof value?.toDate === "string" ? value.toDate : ""
     };
   } catch {
-    return { token: "", queryId: "" };
+    return { token: "", queryId: "", fromDate: "", toDate: "" };
   }
 }
 
+const modeKey = "totalview.requestMode";
+function readRequestMode() {
+  try { return ["direct", "frontend"].includes(localStorage.getItem(modeKey)) ? "frontend" : "proxy"; } catch { return "proxy"; }
+}
+const requestMode = ref(readRequestMode());
+function toggleRequestMode() {
+  if (busy.value) return;
+  const next = requestMode.value === "frontend" ? "proxy" : "frontend";
+  try {
+    localStorage.setItem(modeKey, next);
+    requestMode.value = next;
+    error.value = "";
+  } catch { error.value = t("saveFailed"); }
+}
 const saved = ref(readCredentials());
 const hasCredentials = computed(() => Boolean(saved.value.token && saved.value.queryId));
 const loginOpen = ref(!hasCredentials.value);
@@ -45,7 +62,7 @@ const sortedHoldings = computed(() =>
 async function loadExchangeRate() {
   rateBusy.value = true;
   try {
-    const response = await fetch("/api/exchange-rate?base=USD&symbols=CNY");
+    const response = await fetch(requestMode.value === "frontend" ? "/fx-rates/latest?base=USD&symbols=CNY" : "/api/exchange-rate?base=USD&symbols=CNY", { signal: AbortSignal.timeout(30000) });
     if (!response.ok) throw new Error("Exchange rate unavailable");
     const data = await response.json();
     const rate = Number(data.rates?.CNY);
@@ -112,6 +129,10 @@ async function sync(credentials) {
   busy.value = true;
   error.value = "";
   try {
+    let data;
+    if (requestMode.value === "frontend") {
+      data = await fetchFrontendStatement(credentials);
+    } else {
     const response = await fetch("/api/flex-statement", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -121,12 +142,13 @@ async function sync(credentials) {
       const details = await response.json().catch(() => ({}));
       throw new Error(details.error || `HTTP ${response.status}`);
     }
-    const data = await response.json();
+    data = await response.json();
+    }
     demo.value = false;
     report.value = data;
     if (!await loadExchangeRate()) error.value = t("rateFailed");
   } catch (cause) {
-    error.value = `${t("syncFailed")}：${cause.message}`;
+    error.value = `${cause.stage ? t(cause.stage) : t("syncFailed")}：${cause.code ? t(cause.code) : cause.message}`;
   } finally {
     busy.value = false;
   }
@@ -136,7 +158,8 @@ async function sync(credentials) {
 
 <template>
   <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials"
-    :cost-rate="costFxRate" :busy="busy" :error="error"
+    :cost-rate="costFxRate" :busy="busy" :error="error" :request-mode="requestMode"
+    @mode-toggle="toggleRequestMode"
     @submit="saveSettings" @cancel="closeAccount" @skip="skipLogin" />
   <main class="phone" :aria-label="t('overview')">
     <header class="topbar">
@@ -154,9 +177,25 @@ async function sync(credentials) {
         </button>
         <button type="button" class="language-button" :aria-label="language === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLanguage">{{ language === 'zh' ? 'EN' : '中' }}</button>
         <button ref="avatar" type="button" class="nav-dot account-avatar" :disabled="busy" :aria-label="t('account')" @click="openAccount">
-          <svg viewBox="0 0 7 7" shape-rendering="crispEdges" aria-hidden="true">
-            <path fill="#294e3d" d="M1 1h1v1H1zM5 1h1v1H5zM2 2h3v1H2zM1 3h5v1H1zM1 4h1v1H1zM5 4h1v1H5zM2 5h3v1H2z"/>
-            <path fill="#d29268" d="M3 1h1v1H3zM3 4h1v1H3z"/>
+          <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">
+            <!-- Silver-haired gentleman with gold spectacles and a bow tie. -->
+            <path fill="#252c40" d="M8 17h8v1h3v1h2v2h1v3H2v-3h1v-2h2v-1h3Z"/>
+            <path fill="#ce9978" d="M9 14h6v5H9Z"/>
+            <path fill="#edc29a" d="M8 3h8v1h2v3h1v6h-1v2h-2v2H8v-2H6v-2H5V7h1V4h2Z"/>
+            <path fill="#b9b9b7" d="M8 1h8v1h2v2h1v5h-2V5H7v4H5V4h1V2h2Z"/>
+            <path fill="#f2eee5" d="M8 1h7v1h2v1H9v1H7v2H6V3h2Zm9 3h1v3h-1Z"/>
+            <path fill="#d9d7d1" d="M7 6h3v1H7Zm7 0h3v1h-3Z"/>
+            <path fill="#ac813a" fill-rule="evenodd" d="M6 7h5v4H6Zm1 1v2h3V8Zm6-1h5v4h-5Zm1 1v2h3V8Z"/>
+            <path fill="#d0a652" d="M5 8h1v1H5Zm6 0h2v1h-2Zm7 0h1v1h-1Z"/>
+            <path fill="#34313a" d="M8 8h1v1H8Zm7 0h1v1h-1Z"/>
+            <path fill="#ce9978" d="M11 10h2v2h-2ZM7 12h2v1H7Zm8 0h2v1h-2Z"/>
+            <path fill="#f2eee5" d="M9 12h2v1h2v-1h2v2h-2v1h-2v-1H9Z"/>
+            <path fill="#8d6251" d="M11 15h2v1h-2Z"/>
+            <path fill="#f4eee5" d="M9 17h6v2h-1v5h-4v-5H9Z"/>
+            <path fill="#46516b" d="M7 18h1l2 6H7l-1-3h2Zm9 0h1l-1 3h2l-1 3h-3Z"/>
+            <path fill="#d4ad60" d="M9 18h1v1h4v-1h1v3h-1v-1h-4v1H9Z"/>
+            <path fill="#a6803e" d="M11 19h2v1h-2Z"/>
+            <path fill="#f2eee5" d="M17 21h3v1h-3Z"/>
           </svg>
         </button>
       </div>

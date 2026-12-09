@@ -32,6 +32,10 @@ const portfolioValue = computed(() => {
 const cnyProfit = computed(() =>
   props.fxRate ? portfolioValue.value * (props.fxRate - (Number(props.costFxRate) || 7.25)) : 0
 );
+const fxProfit = computed(() => {
+  if (!props.ready || !Number.isFinite(props.fxRate) || props.fxRate <= 0) return null;
+  return currency.value === "CNY" ? cnyProfit.value : cnyProfit.value / props.fxRate;
+});
 </script>
 
 <template>
@@ -79,8 +83,8 @@ const cnyProfit = computed(() =>
         <div class="fx-cost">{{ t('cost') }} {{ displayNumber(formatNumber(costFxRate, 4)) }}</div>
       </div>
       <div class="fx-profit">
-        <dt>{{ t('fxProfit') }} <span>CNY</span></dt>
-        <dd>{{ displayNumber(ready && fxRate ? (cnyProfit >= 0 ? '+' : '') + formatNumber(cnyProfit, 2) : '—') }}</dd>
+        <dt>{{ t('fxProfit') }} <span>{{ currency }}</span></dt>
+        <dd>{{ displayNumber(fxProfit !== null ? (fxProfit >= 0 ? '+' : '') + formatNumber(fxProfit, 2) : '—') }}</dd>
         <div class="fx-cost">{{ t('fxNote') }}</div>
       </div>
     </dl>
@@ -103,7 +107,7 @@ const cnyProfit = computed(() =>
 .overview-actions { display: flex; gap: 0; flex-shrink: 0; }
 .overview-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--overview-muted); cursor: pointer; }
 .overview-button:enabled:hover { background: var(--overview-hover); color: var(--overview-ink); }
-.overview-button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.overview-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .overview-button:disabled { opacity: .5; cursor: wait; }
 .overview-button svg { width: 19px; height: 19px; }
 .equity-block { padding: 16px 0 25px; }

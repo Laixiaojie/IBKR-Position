@@ -206,9 +206,24 @@ def last_month_same_day(today):
     return date(year, month, min(today.day, last_day))
 
 
-def flex_date_range():
-    to_date = date.today() - date.resolution
+def flex_date_range(selected_date="", selected_start=""):
+    latest = date.today() - date.resolution
+    to_date = latest
+    if selected_date:
+        if not isinstance(selected_date, str) or not search(r"^\d{4}-\d{2}-\d{2}$", selected_date):
+            raise ValueError("Invalid report end date")
+        to_date = date.fromisoformat(selected_date)
+        if to_date.year < 1000 or to_date > latest:
+            raise ValueError("Report end date must be no later than yesterday")
     from_date = last_month_same_day(to_date)
+    if selected_start:
+        if not isinstance(selected_start, str) or not search(r"^\d{4}-\d{2}-\d{2}$", selected_start):
+            raise ValueError("Invalid report start date")
+        from_date = date.fromisoformat(selected_start)
+        if from_date.year < 1000 or from_date > to_date:
+            raise ValueError("Start date must be on or before end date")
+    if (to_date - from_date).days + 1 > 365:
+        raise ValueError("Report range must not exceed 365 days")
     return from_date.strftime("%Y%m%d"), to_date.strftime("%Y%m%d")
 
 
@@ -227,7 +242,11 @@ def flex_statement():
         return jsonify(error="token and queryId are required"), 400
 
     try:
-        fd, td = flex_date_range()
+        fd, td = flex_date_range(payload.get("toDate", ""), payload.get("fromDate", ""))
+    except (ValueError, TypeError):
+        return jsonify(error="Invalid date range: use YYYY-MM-DD, start <= end <= yesterday, up to 365 days"), 400
+
+    try:
         print(fd)
         print(td)
         send_text = fetch_text(
