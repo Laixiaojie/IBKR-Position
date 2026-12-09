@@ -1,5 +1,5 @@
 {
-  "name": "ibkr-daily-snapshot",
+  "name": "ibkr-position",
   "main": "worker.js",
   "compatibility_date": "2026-12-09",
   "workers_dev": false,
@@ -11,7 +11,7 @@
     {
       "binding": "DB",
       "database_name": "ibkr-snapshots",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "13393044-c19e-4727-b458-5ba45516b3c8",
       "migrations_dir": "migrations"
     }
   ],

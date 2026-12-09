@@ -16,6 +16,22 @@
 
 ## 首次部署
 
+### 使用 Cloudflare Git 仓库自动部署
+
+导入整个项目仓库，构建配置填写：
+
+| 配置项 | 值 |
+| --- | --- |
+| 根目录 / Root directory | `cloudflare` |
+| 构建命令 / Build command | `npm run build` |
+| 部署命令 / Deploy command | `npm run deploy` |
+
+`build` 使用 Wrangler 打包检查（`--dry-run`），不会发布；`deploy` 才会部署 Worker。只部署 Worker 及其引用的解析模块，不部署 Vue 网页。若日志提示 `Missing script: "build"`，请确认 GitHub 上的 `cloudflare/package.json` 已包含新的 `build` 脚本，然后重新部署。
+
+首次部署仍需先创建 D1、将实际数据库 ID 填入 `wrangler.jsonc`，并应用下方迁移；上线后在 Worker 的 Settings → Variables and Secrets 配置 `FLEX_TOKEN` 和 `FLEX_QUERY_ID`，类型选择 Secret。不要把 IBKR 凭据放进构建命令或源码。控制台创建的 Worker 名称应与配置中的 `ibkr-position` 保持一致。
+
+### 使用本地命令部署
+
 在项目根目录的 PowerShell 中执行：
 
 ```powershell
