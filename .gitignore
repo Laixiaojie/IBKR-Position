@@ -3,3 +3,7 @@ dist/
 __pycache__/
 .env.local
 .env.*.local
+.dev.vars
+.dev.vars.*
+.wrangler/
+.cloudflare/
