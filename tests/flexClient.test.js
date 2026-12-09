@@ -27,14 +27,14 @@ test("rejects XML errors and unsupported content rather than showing an empty ac
 });
 
 test("date range clamps end of month and handles year boundaries", () => {
-  assert.deepEqual(flexDateRange(new Date(2024, 3, 1)), { fromDate: "20240229", toDate: "20240331" });
+  assert.deepEqual(flexDateRange(new Date(2024, 3, 1)), { fromDate: "20240229", toDate: "20240329" });
   assert.deepEqual(flexDateRange(new Date(2026, 0, 1)), { fromDate: "20251130", toDate: "20251231" });
 });
 
 test("selected end date controls the month range and rejects invalid/future dates", async () => {
   const now = new Date(2026, 11, 9);
   assert.deepEqual(flexDateRange(now, "2026-12-07"), { fromDate: "20261107", toDate: "20261207" });
-  assert.deepEqual(flexDateRange(now, "2024-03-31"), { fromDate: "20240229", toDate: "20240331" });
+  assert.deepEqual(flexDateRange(now, "2024-05-31"), { fromDate: "20240430", toDate: "20240531" });
   for (const value of ["2026-02-30", "2026-12-09", "2026-12-10", "20261207"])
     assert.throws(() => flexDateRange(now, value), { code: "invalidEndDate" });
   const calls = [];
@@ -54,6 +54,13 @@ test("custom ranges validate ordering, dates and the inclusive 365-day limit", (
   assert.throws(() => flexDateRange(now, "2024-12-31", "2024-01-01"), { code: "dateRangeTooLong" });
   assert.throws(() => flexDateRange(now, "2026-12-07", "2026-12-08"), { code: "invalidDateRange" });
   assert.throws(() => flexDateRange(now, "2026-12-07", "2026-02-30"), { code: "invalidDateRange" });
+});
+
+test("end dates reject weekends and defaults step back to Friday", () => {
+  const now = new Date(2026, 11, 9);
+  for (const day of ['2026-12-05', '2026-12-06']) assert.throws(() => flexDateRange(now, day), { code: 'weekendEndDate' });
+  for (const day of [5, 6, 7]) assert.equal(flexDateRange(new Date(2026, 11, day)).toDate, '20261204');
+  assert.equal(flexDateRange(now, '2026-12-07', '2026-12-06').fromDate, '20261206');
 });
 
 test("frontend flow uses same-origin Vite proxy, reference code, and retries pending reports", async () => {

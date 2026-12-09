@@ -88,6 +88,7 @@ body {
 
 .title p { margin: 6px 0 0; color: var(--muted); font-size: 11px; }
 .title h1 { font-size: 25px; letter-spacing: -.035em; }
+.brand-initial { color: var(--accent); }
 .brand-period { color: var(--accent); }
 .header-actions { display: flex; align-items: center; gap: 7px; }
 .language-button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer; }

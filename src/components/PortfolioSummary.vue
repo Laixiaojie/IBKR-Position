@@ -1,6 +1,8 @@
 <script setup>
 import { t } from "../i18n.js";
 import { computed } from "vue";
+import EquityTrend from "./EquityTrend.vue";
+import { portfolioEquity } from "../equityHistory.js";
 import { formatNumber } from "../format.js";
 import { useCurrency } from "../useCurrency.js";
 const { currency, formatMoney } = useCurrency();
@@ -13,6 +15,7 @@ const props = defineProps({
   toDate: String,
   holdings: Array,
   cashBalances: Array,
+  history: { type: Array, default: () => [] },
   fxRate: Number,
   costFxRate: [Number, String],
   canRefresh: Boolean,
@@ -25,10 +28,11 @@ const reportDate = computed(() => {
   return /^\d{8}$/.test(date) ? `${date.slice(0, 4)}.${date.slice(4, 6)}.${date.slice(6, 8)}` : "—";
 });
 
-const portfolioValue = computed(() => {
-  const positions = props.holdings.reduce((sum, item) => sum + (Number(item.positionValue) || 0), 0);
-  return positions + (Number(props.cashBalances[0]?.netCashBalanceSLB) || 0);
-});
+const portfolioValue = computed(() => portfolioEquity(props));
+const equityLabel = computed(() => props.ready
+  ? formatMoney(portfolioValue.value).replace(/([$¥])/, "$1\u202f")
+  : "—"
+);
 const cnyProfit = computed(() =>
   props.fxRate ? portfolioValue.value * (props.fxRate - (Number(props.costFxRate) || 7.25)) : 0
 );
@@ -74,7 +78,10 @@ const fxProfit = computed(() => {
         <span>{{ currency }}</span>
         <small v-if="demo" class="preview-label">{{ t('demo') }}</small>
       </h2>
-      <div class="equity-value">{{ displayNumber(ready ? formatMoney(portfolioValue) : '—') }}</div>
+      <div class="equity-stage">
+        <EquityTrend :history="history" />
+        <div class="equity-value">{{ displayNumber(equityLabel) }}</div>
+      </div>
     </div>
     <dl class="overview-fx">
       <div class="fx-rate">
@@ -110,13 +117,26 @@ const fxProfit = computed(() => {
 .overview-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .overview-button:disabled { opacity: .5; cursor: wait; }
 .overview-button svg { width: 19px; height: 19px; }
-.equity-block { padding: 16px 0 25px; }
+.equity-block { padding: 16px 0 18px; }
+.equity-stage { position: relative; }
 .overview-button { touch-action: manipulation; transition: background-color 150ms ease, color 150ms ease; }
 .overview-button:enabled:active { background: var(--overview-divider); }
 .equity-block h2 { display: flex; align-items: baseline; gap: 9px; margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--overview-muted); }
 .equity-block h2 span { color: var(--overview-accent); font-size: 10px; letter-spacing: .08em; }
-.equity-value { font: 600 clamp(27px, 11.7cqi, 43px)/1.1 Georgia, serif; letter-spacing: -.035em; overflow-wrap: anywhere; }
-.overview-fx { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin: 0; padding-top: 18px; border-top: 1px solid var(--overview-divider); }
+.equity-value {
+  position: absolute;
+  inset: 8px 0 auto;
+  z-index: 1;
+  pointer-events: none;
+  font-family: "Bahnschrift", "DIN Alternate", "Avenir Next", sans-serif;
+  font-size: clamp(27px, 11.7cqi, 43px);
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.overview-fx { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin: 0; }
 .overview-fx dt { color: var(--overview-muted); font-size: 11px; margin-bottom: 8px; }
 .overview-fx dt span { margin-left: 4px; font-size: 9px; color: var(--overview-muted); }
 .overview-fx dd { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }

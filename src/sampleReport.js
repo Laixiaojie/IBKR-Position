@@ -1,3 +1,5 @@
+import { portfolioEquity } from "./equityHistory.js";
+
 // Illustrative data only. Replaced after a successful manual Flex query.
 export const sampleReport = {
   toDate: "20261203",
@@ -23,3 +25,12 @@ export const sampleReport = {
     { side: "BUY", symbol: "MSFT", tradeDate: "2026-11-24", dateTime: "20261124;135210", tradePrice: 461.82, quantity: 5, ibCommission: -1, proceeds: -2309.10, weight: 0.016 }
   ]
 };
+
+// Deterministic example, never persisted alongside real query history.
+const sampleEnd = Date.UTC(2026, 11, 3);
+const sampleEquity = portfolioEquity(sampleReport);
+const wave = day => Math.sin(day * .55) * 950 + Math.cos(day * .21) * 1450 + Math.sin(day * 1.7) * 330;
+export const sampleEquityHistory = Array.from({ length: 60 }, (_, day) => ({
+  date: new Date(sampleEnd - (59 - day) * 86400000).toISOString().slice(0, 10),
+  value: Math.round((sampleEquity - (59 - day) * 185 + wave(day) - wave(59)) * 100) / 100
+}));

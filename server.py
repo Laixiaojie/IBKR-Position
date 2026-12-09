@@ -208,6 +208,8 @@ def last_month_same_day(today):
 
 def flex_date_range(selected_date="", selected_start=""):
     latest = date.today() - date.resolution
+    while latest.weekday() >= 5:
+        latest -= date.resolution
     to_date = latest
     if selected_date:
         if not isinstance(selected_date, str) or not search(r"^\d{4}-\d{2}-\d{2}$", selected_date):
@@ -215,6 +217,8 @@ def flex_date_range(selected_date="", selected_start=""):
         to_date = date.fromisoformat(selected_date)
         if to_date.year < 1000 or to_date > latest:
             raise ValueError("Report end date must be no later than yesterday")
+        if to_date.weekday() >= 5:
+            raise ValueError("Report end date must be Monday through Friday")
     from_date = last_month_same_day(to_date)
     if selected_start:
         if not isinstance(selected_start, str) or not search(r"^\d{4}-\d{2}-\d{2}$", selected_start):
@@ -244,7 +248,7 @@ def flex_statement():
     try:
         fd, td = flex_date_range(payload.get("toDate", ""), payload.get("fromDate", ""))
     except (ValueError, TypeError):
-        return jsonify(error="Invalid date range: use YYYY-MM-DD, start <= end <= yesterday, up to 365 days"), 400
+        return jsonify(error="Invalid date range: use YYYY-MM-DD, start <= end <= yesterday, end must be Monday-Friday, up to 365 days"), 400
 
     try:
         print(fd)

@@ -2,6 +2,7 @@
 import { t, language, toggleLanguage } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { flexDateRange } from "../flexClient.js";
+import WeekdayDatePicker from "./WeekdayDatePicker.vue";
 
 const props = defineProps({
   saved: Object,
@@ -16,7 +17,14 @@ const token = ref(props.saved.token);
 const queryId = ref(props.saved.queryId);
 const maxEndDate = flexDateRange().toDate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
 const toDate = ref(props.saved.toDate || maxEndDate);
-const fromDate = ref(props.saved.fromDate || flexDateRange(new Date(), toDate.value).fromDate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3"));
+function initialStart() {
+  if (props.saved.fromDate) return props.saved.fromDate;
+  let range;
+  try { range = flexDateRange(new Date(), toDate.value); }
+  catch { range = flexDateRange(); }
+  return range.fromDate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+}
+const fromDate = ref(initialStart());
 const dateError = computed(() => {
   if (!fromDate.value || !toDate.value) return t("invalidDateRange");
   try { flexDateRange(new Date(), toDate.value, fromDate.value); return ""; }
@@ -81,8 +89,8 @@ function submit() {
             <span class="date-range-separator" aria-hidden="true">—</span>
             <div class="field">
               <label for="report-end-date">{{ t('reportEndDate') }}</label>
-              <input id="report-end-date" v-model="toDate" type="date" :min="fromDate || '1000-01-01'" :max="maxEndDate"
-                :disabled="busy" required :aria-invalid="Boolean(dateError)" aria-describedby="report-date-note report-date-error">
+              <WeekdayDatePicker id="report-end-date" v-model="toDate" :min="fromDate || '1000-01-01'" :max="maxEndDate"
+                :disabled="busy" :invalid="Boolean(dateError)" describedby="report-date-note report-date-error" />
             </div>
           </div>
           <p id="report-date-note" class="field-note">{{ t('reportDateNote') }}</p>

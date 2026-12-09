@@ -5,7 +5,8 @@ import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { fetchFrontendStatement } from "./flexClient.js";
-import { sampleReport } from "./sampleReport.js";
+import { sampleReport, sampleEquityHistory } from "./sampleReport.js";
+import { readEquityHistory, recordEquity, saveEquityHistory } from "./equityHistory.js";
 import { language, t, toggleLanguage } from "./i18n.js";
 import { theme, toggleTheme } from "./theme.js";
 
@@ -48,6 +49,8 @@ const busy = ref(false);
 const error = ref("");
 const avatar = ref(null);
 const report = ref(sampleReport);
+const equityHistory = ref([]);
+const visibleHistory = computed(() => demo.value ? sampleEquityHistory : equityHistory.value);
 const fxRate = ref(7.2);
 const displayCurrency = ref("USD");
 const rateBusy = ref(false);
@@ -146,7 +149,10 @@ async function sync(credentials) {
     }
     demo.value = false;
     report.value = data;
-    if (!await loadExchangeRate()) error.value = t("rateFailed");
+    equityHistory.value = recordEquity(readEquityHistory(credentials.queryId), data);
+    try { saveEquityHistory(credentials.queryId, equityHistory.value); }
+    catch { error.value = t("historySaveFailed"); }
+    if (!await loadExchangeRate()) error.value = [error.value, t("rateFailed")].filter(Boolean).join(" · ");
   } catch (cause) {
     error.value = `${cause.stage ? t(cause.stage) : t("syncFailed")}：${cause.code ? t(cause.code) : cause.message}`;
   } finally {
@@ -164,7 +170,7 @@ async function sync(credentials) {
   <main class="phone" :aria-label="t('overview')">
     <header class="topbar">
       <div class="title">
-        <h1>{{ t('title') }}<span class="brand-period">.</span></h1>
+        <h1 :aria-label="t('title')"><span class="brand-initial">{{ t('title').slice(0, 1) }}</span>{{ t('title').slice(1) }}<span class="brand-period" aria-hidden="true">.</span></h1>
         <p>{{ t('subtitle') }}</p>
       </div>
       <div class="header-actions">
@@ -204,6 +210,7 @@ async function sync(credentials) {
       <p v-if="error && !loginOpen" role="alert">{{ error }}</p>
     </div>
     <PortfolioSummary :holdings="sortedHoldings" :cash-balances="report?.cashBalances || []"
+      :history="visibleHistory"
       :fx-rate="fxRate" :cost-fx-rate="costFxRate" :ready="Boolean(report)"
       :to-date="report?.toDate"
       :demo="demo"

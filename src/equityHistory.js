@@ -1,0 +1,39 @@
+const prefix = "totalview.equityHistory.v1.";
+const limit = 60;
+
+export function reportDay(value) {
+  const text = String(value || "").replaceAll("-", "");
+  if (!/^\d{8}$/.test(text)) return null;
+  const iso = `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6)}`;
+  const time = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === iso ? iso : null;
+}
+
+export function portfolioEquity(report) {
+  const cash = report.cashBalances || [];
+  const balance = cash.find(row => row.currencyPrimary === "BASE_SUMMARY") || cash.find(row => row.currencyPrimary === "USD") || cash[0];
+  return (report.holdings || []).reduce((sum, row) => sum + (Number(row.positionValue) || 0), 0)
+    + (Number(balance?.netCashBalanceSLB) || 0);
+}
+
+export function mergeEquityHistory(history, entry) {
+  const byDate = new Map();
+  for (const item of [...(Array.isArray(history) ? history : []), entry]) {
+    const date = reportDay(item?.date);
+    if (date && typeof item.value === "number" && Number.isFinite(item.value)) byDate.set(date, { date, value: item.value });
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-limit);
+}
+
+export function readEquityHistory(queryId, storage) {
+  try { return mergeEquityHistory(JSON.parse((storage ?? localStorage).getItem(prefix + encodeURIComponent(queryId))), null); }
+  catch { return []; }
+}
+
+export function recordEquity(history, report) {
+  return mergeEquityHistory(history, { date: report.toDate, value: portfolioEquity(report) });
+}
+
+export function saveEquityHistory(queryId, history, storage = localStorage) {
+  storage.setItem(prefix + encodeURIComponent(queryId), JSON.stringify(history));
+}

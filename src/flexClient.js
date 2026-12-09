@@ -38,6 +38,7 @@ export function parseStatement(text) {
 
 export function flexDateRange(now = new Date(), selectedDate = "", selectedStart = "") {
   const latest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  while ([0, 6].includes(latest.getDay())) latest.setDate(latest.getDate() - 1);
   let to = latest;
   if (selectedDate) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) throw failure("invalidEndDate");
@@ -46,6 +47,7 @@ export function flexDateRange(now = new Date(), selectedDate = "", selectedStart
     if (year < 1000 || to.getFullYear() !== year || to.getMonth() !== month - 1 || to.getDate() !== day || to > latest) {
       throw failure("invalidEndDate");
     }
+    if ([0, 6].includes(to.getDay())) throw failure("weekendEndDate");
   }
   let from = new Date(to.getFullYear(), to.getMonth() - 1, 1);
   from.setDate(Math.min(to.getDate(), new Date(to.getFullYear(), to.getMonth(), 0).getDate()));
