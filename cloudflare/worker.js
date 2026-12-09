@@ -76,17 +76,21 @@ export async function forwardRequest(request, env = {}, fetcher = fetch) {
   try {
     const response = await fetcher(upstream, {
       method: 'GET', redirect: 'manual', cache: 'no-store',
-      headers: { Accept: isFx ? 'application/json' : 'text/plain, application/xml' },
+      // IBKR requires a technology/version User-Agent for programmatic access.
+      headers: { Accept: isFx ? 'application/json' : 'text/plain, application/xml', 'User-Agent': 'Cloudflare-Workers/1.0' },
       signal: AbortSignal.timeout(25000)
     });
     if (!response.ok) {
+      console.warn(JSON.stringify({ event: 'proxy_upstream_error', service: isFx ? 'fx' : 'ibkr', status: response.status }));
       await response.body?.cancel();
       return reply('Upstream unavailable', 502);
     }
     headers.set('Content-Type', isFx ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8');
     return new Response(response.body, { status: 200, headers });
-  } catch {
+  } catch (error) {
     // Fetch errors may include the upstream URL and token. Never return or log them.
+    console.warn(JSON.stringify({ event: 'proxy_upstream_error', service: isFx ? 'fx' : 'ibkr',
+      reason: ['TimeoutError', 'AbortError'].includes(error?.name) ? 'timeout' : 'network' }));
     return reply('Upstream unavailable', 502);
   }
 }

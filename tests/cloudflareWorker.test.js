@@ -43,6 +43,7 @@ test('forwards only allowed parameters to fixed IBKR upstream and streams raw re
     assert.deepEqual(Object.fromEntries(target.searchParams), params);
     assert.equal(options.redirect, 'manual');
     assert.equal(options.method, 'GET');
+    assert.equal(options.headers['User-Agent'], 'Cloudflare-Workers/1.0');
     assert.equal(options.headers.Cookie, undefined);
     return new Response(raw, { headers: { 'Set-Cookie': 'upstream=secret', 'Cache-Control': 'public' } });
   });

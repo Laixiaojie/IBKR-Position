@@ -21,6 +21,8 @@ Worker 只转发请求，不使用数据库、KV 或定时任务，也无需配�
 
 `SendRequest → ReferenceCode → GetStatement`、生成中重试及文本解析均在浏览器执行。代理目标固定，不接受自定义上游地址，不跟随上游重定向，不接受凭据查询字符串。
 
+上游请求携带 `User-Agent: Cloudflare-Workers/1.0`，符合 [IBKR 对程序化访问的要求](https://www.ibkrguides.com/adminportal/performanceandstatements/flex3.htm)。转发失败仅记录服务类型、HTTP 状态或超时类别，不记录原始异常或请求参数。
+
 请求体限制为 4 KiB。响应使用 `Cache-Control: no-store`，不转发上游 Cookie 或错误正文。应用代码不记录 Token、URL 或报表；关闭调用日志与请求跟踪，避免记录 IBKR 要求的上游查询字符串，保留脱敏日志配置。来源允许列表限制浏览器访问，但不等同于身份认证；代理只使用调用方本次提交的 IBKR 凭据，不提供共享账号数据。
 
 ## GitHub 自动部署
