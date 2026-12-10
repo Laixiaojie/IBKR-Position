@@ -15,6 +15,7 @@ const messages = {
   reportDateNote: ["最多查询 365 天，结束日期仅限周一至周五，且早于今天。报表未就绪时可选更早日期；保存后手动刷新。", "Select up to 365 days. End date must be Monday–Friday and before today. Use an earlier date if needed. Save, then refresh manually."],
   weekendEndDate: ["结束日期不能选择周六或周日，请选择周一至周五。", "End date cannot be Saturday or Sunday. Choose Monday–Friday."],
   previousMonth: ["上个月", "Previous month"], nextMonth: ["下个月", "Next month"], calendarMonth: ["选择月份", "Choose month"],
+  calendarYear: ["选择年份", "Choose year"], closeCalendar: ["收起日历", "Close calendar"],
   invalidDateRange: ["请选择有效日期，开始日期不能晚于结束日期。", "Choose valid dates with the start on or before the end."],
   dateRangeTooLong: ["单次查询最多 365 天，请缩短日期范围。", "Query up to 365 days at a time. Shorten the date range."],
   invalidEndDate: ["请选择有效的报表截止日期，最晚为昨天。", "Choose a valid report end date no later than yesterday."],

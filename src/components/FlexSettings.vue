@@ -2,7 +2,7 @@
 import { t, language, toggleLanguage } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { flexDateRange } from "../flexClient.js";
-import WeekdayDatePicker from "./WeekdayDatePicker.vue";
+import DateRangePicker from "./DateRangePicker.vue";
 
 const props = defineProps({
   saved: Object,
@@ -79,19 +79,8 @@ function submit() {
             autocomplete="off" :placeholder="t('queryPlaceholder')">
         </div>
         <div class="date-range">
-          <div class="date-range-inputs">
-            <div class="field">
-              <label for="report-start-date">{{ t('reportStartDate') }}</label>
-              <input id="report-start-date" v-model="fromDate" type="date" min="1000-01-01" :max="toDate || maxEndDate"
-                :disabled="busy" required :aria-invalid="Boolean(dateError)" aria-describedby="report-date-note report-date-error">
-            </div>
-            <span class="date-range-separator" aria-hidden="true">—</span>
-            <div class="field">
-              <label for="report-end-date">{{ t('reportEndDate') }}</label>
-              <WeekdayDatePicker id="report-end-date" v-model="toDate" :min="fromDate || '1000-01-01'" :max="maxEndDate"
-                :disabled="busy" :invalid="Boolean(dateError)" describedby="report-date-note report-date-error" />
-            </div>
-          </div>
+          <DateRangePicker v-model:from="fromDate" v-model:to="toDate" :max="maxEndDate"
+            :disabled="busy" :invalid="Boolean(dateError)" describedby="report-date-note report-date-error" />
           <p id="report-date-note" class="field-note">{{ t('reportDateNote') }}</p>
           <p v-if="dateError" id="report-date-error" class="access-error" role="alert">{{ dateError }}</p>
         </div>
@@ -176,14 +165,8 @@ form { display: grid; gap: 20px; }
 }
 .field input:focus { border-color: var(--dialog-accent); box-shadow: 0 0 0 2px var(--focus-ring); }
 .field input::placeholder { color: var(--dialog-muted); opacity: 1; }
-.date-range-inputs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: end; }
-.date-range-inputs .field { min-width: 0; }
-.date-range-inputs input { padding-inline: 5px; }
-.date-range-separator { align-self: end; line-height: 46px; color: var(--dialog-muted); }
 .date-range .access-error { margin-top: 8px; }
 .field-note { margin: 8px 0 0; color: var(--dialog-muted); font-size: 12px; line-height: 1.6; }
-.field input[type="date"] { width: 100%; min-width: 0; font-family: inherit; }
-:global([data-theme="dark"]) .field input[type="date"] { color-scheme: dark; }
 .token-input { position: relative; }
 .token-input input { padding-right: 58px; }
 .token-input button { position: absolute; right: 3px; top: 1px; padding-inline: 10px; }
