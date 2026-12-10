@@ -24,18 +24,22 @@ function close(restoreFocus = true) {
   active.value = '';
   if (restoreFocus && field) root.value?.querySelector(`#report-${field}-date`)?.focus();
 }
-async function toggle(field) {
+async function toggle(field, event) {
   if (props.disabled) return;
-  if (active.value === field) { close(); return; }
+  if (active.value === field) { close(event?.detail === 0); return; }
   active.value = field;
   month.value = pickerMonth(selected.value, bounds.value);
-  await nextTick();
-  (panel.value?.querySelector('.day[aria-pressed="true"]:enabled') || panel.value?.querySelector('.day:enabled'))?.focus({ preventScroll: true });
+  // Pointer/touch activation must not change focus or scroll the iOS dialog.
+  // Keyboard/assistive activation still moves focus into the calendar.
+  if (event?.detail === 0) {
+    await nextTick();
+    (panel.value?.querySelector('.day[aria-pressed="true"]:enabled') || panel.value?.querySelector('.day:enabled'))?.focus({ preventScroll: true });
+  }
 }
-function choose(day) {
-  if (props.disabled || day.disabled) return;
+function choose(day, event) {
+  if (!active.value || props.disabled || day.disabled) return;
   emit(active.value === 'start' ? 'update:from' : 'update:to', day.date);
-  close();
+  close(event?.detail === 0);
 }
 function setMonth(value) {
   month.value = pickerMonth(`${value}-01`, bounds.value);
@@ -61,9 +65,10 @@ async function moveDay(event, date) {
   panel.value?.querySelector(`[data-date="${next}"]`)?.focus();
 }
 function outside(event) {
-  // Native month/year controls can temporarily blur the window. Only dismiss
-  // when a real pointer/focus target is outside this entire date-range control.
-  if (active.value && event.target instanceof Node && !root.value?.contains(event.target)) close(false);
+  // Safari can move focus back to the dialog/body during a tap or native picker.
+  // Focus is not evidence of an outside click. Only an actual pointer dismisses.
+  const inside = event.composedPath?.().includes(root.value) || root.value?.contains(event.target);
+  if (active.value && !inside) close(false);
 }
 watch(() => [props.from, props.to, props.max], () => {
   if (active.value) setMonth(month.value);
@@ -71,11 +76,9 @@ watch(() => [props.from, props.to, props.max], () => {
 watch(() => props.disabled, value => { if (value) close(false); });
 onMounted(() => {
   document.addEventListener('pointerdown', outside);
-  document.addEventListener('focusin', outside);
 });
 onUnmounted(() => {
   document.removeEventListener('pointerdown', outside);
-  document.removeEventListener('focusin', outside);
 });
 </script>
 
@@ -87,7 +90,7 @@ onUnmounted(() => {
         <button :id="`report-${field.key}-date`" type="button" class="date-trigger" :disabled="disabled"
           :aria-labelledby="`report-${field.key}-label report-${field.key}-value`"
           :aria-expanded="active === field.key" aria-controls="report-date-calendar" :aria-invalid="invalid" :aria-describedby="describedby"
-          @click="toggle(field.key)">
+          @click="toggle(field.key, $event)">
           <span :id="`report-${field.key}-value`">{{ (field.key === 'start' ? from : to) || '—' }}</span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 2v6m8-6v6M4 11h16"/></svg>
         </button>
@@ -96,7 +99,7 @@ onUnmounted(() => {
     <section v-if="active" id="report-date-calendar" ref="panel" class="date-calendar" :aria-label="t(active === 'start' ? 'reportStartDate' : 'reportEndDate')">
       <div class="calendar-caption">
         <span>{{ t(active === 'start' ? 'reportStartDate' : 'reportEndDate') }}</span>
-        <button type="button" class="calendar-close" :aria-label="t('closeCalendar')" @click="close()">
+        <button type="button" class="calendar-close" :aria-label="t('closeCalendar')" @click="close($event.detail === 0)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
         </button>
       </div>
@@ -117,7 +120,7 @@ onUnmounted(() => {
         <span v-for="(label, index) in weekdays" :key="`week-${index}`" class="weekday">{{ label }}</span>
         <template v-for="(day, index) in days" :key="day?.date || index">
           <button v-if="day" type="button" class="day" :data-date="day.date" :disabled="disabled || day.disabled"
-            :aria-label="day.date" :aria-pressed="day.date === selected" @click="choose(day)" @keydown="moveDay($event, day.date)">{{ day.day }}</button>
+            :aria-label="day.date" :aria-pressed="day.date === selected" @click="choose(day, $event)" @keydown="moveDay($event, day.date)">{{ day.day }}</button>
           <span v-else aria-hidden="true"></span>
         </template>
       </div>
@@ -148,7 +151,10 @@ onUnmounted(() => {
 .day, .month-arrow, .calendar-close { border: 0; border-radius: 5px; background: transparent; color: var(--dialog-ink); cursor: pointer; }
 .day { height: 44px; padding: 0; font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
 .day:disabled, .month-arrow:disabled { opacity: .3; cursor: not-allowed; }
-.day:enabled:hover, .month-arrow:enabled:hover, .calendar-close:hover { background: var(--accent-soft); }
+@media (hover: hover) and (pointer: fine) {
+  .day:enabled:hover, .month-arrow:enabled:hover, .calendar-close:hover { background: var(--accent-soft); }
+}
+.date-range-picker button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .day[aria-pressed="true"]:enabled { background: var(--button-bg); color: var(--button-ink); }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--dialog-accent); outline-offset: 1px; }
 :global([data-theme="dark"]) .calendar-year, :global([data-theme="dark"]) .calendar-month { color-scheme: dark; }
