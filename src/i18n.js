@@ -9,6 +9,7 @@ const messages = {
   trendEmpty: ["查询后开始记录净值", "Refresh to start recording equity"],
   trendNavigation: ["净值走势，按左右方向键查看历史记录", "Equity trend. Use left and right arrow keys to explore records."],
   historySaveFailed: ["净值历史未能保存到浏览器，本次数据仍可查看。", "Could not save equity history in this browser. Current data remains available."],
+  reportSaveFailed: ["最新报表未能保存到浏览器，重新打开后可能无法恢复。本次数据仍可查看。", "Could not save the latest report in this browser. It may not be restored next time; current data remains available."],
   reportStartDate: ["开始日期", "Start date"],
   reportEndDate: ["结束日期", "End date"],
   reportDateNote: ["最多查询 365 天，结束日期仅限周一至周五，且早于今天。报表未就绪时可选更早日期；保存后手动刷新。", "Select up to 365 days. End date must be Monday–Friday and before today. Use an earlier date if needed. Save, then refresh manually."],

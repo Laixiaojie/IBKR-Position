@@ -8,6 +8,7 @@ import { fetchFrontendStatement } from "./flexClient.js";
 import { proxyOrigin } from "./proxyConfig.js";
 import { sampleReport, sampleEquityHistory } from "./sampleReport.js";
 import { readEquityHistory, recordEquity, saveEquityHistory } from "./equityHistory.js";
+import { readReportCache, saveReportCache } from "./reportCache.js";
 import { language, t, toggleLanguage } from "./i18n.js";
 import { theme, toggleTheme } from "./theme.js";
 
@@ -29,19 +30,20 @@ function readCredentials() {
 }
 
 const saved = ref(readCredentials());
+const cached = readReportCache(saved.value.queryId);
 const hasCredentials = computed(() => Boolean(saved.value.token && saved.value.queryId));
 const loginOpen = ref(!hasCredentials.value);
-const demo = ref(true);
+const demo = ref(!cached);
 const busy = ref(false);
 const error = ref("");
 const avatar = ref(null);
-const report = ref(sampleReport);
-const equityHistory = ref([]);
+const report = ref(cached?.report ?? sampleReport);
+const equityHistory = ref(readEquityHistory(saved.value.queryId));
 const visibleHistory = computed(() => demo.value ? sampleEquityHistory : equityHistory.value);
-const fxRate = ref(7.2);
+const fxRate = ref(cached ? cached.fxRate : 7.2);
 const displayCurrency = ref("USD");
 const rateBusy = ref(false);
-const fxDate = ref("");
+const fxDate = ref(cached?.fxDate ?? "");
 provide("displayCurrency", displayCurrency);
 provide("displayFxRate", fxRate);
 const costFxRate = ref(localStorage.getItem("costFxRate") || 7.25);
@@ -106,10 +108,20 @@ async function skipLogin() {
 
 async function saveSettings(credentials, costRate) {
   try {
+    const queryChanged = saved.value.queryId !== credentials.queryId;
     localStorage.setItem(storageKey, JSON.stringify(credentials));
     localStorage.setItem("costFxRate", costRate);
     saved.value = credentials;
     costFxRate.value = costRate;
+    if (queryChanged) {
+      const next = readReportCache(credentials.queryId);
+      report.value = next?.report ?? sampleReport;
+      demo.value = !next;
+      equityHistory.value = readEquityHistory(credentials.queryId);
+      fxRate.value = next ? next.fxRate : 7.2;
+      fxDate.value = next?.fxDate ?? "";
+      displayCurrency.value = "USD";
+    }
     await closeAccount();
   } catch {
     error.value = t("saveFailed");
@@ -125,9 +137,18 @@ async function sync(credentials) {
     demo.value = false;
     report.value = data;
     equityHistory.value = recordEquity(readEquityHistory(credentials.queryId), data);
+    // Save immediately so reloading during the exchange-rate request keeps this report.
+    let cacheFailed = false;
+    try { saveReportCache(credentials.queryId, data); }
+    catch { cacheFailed = true; }
     try { saveEquityHistory(credentials.queryId, equityHistory.value); }
     catch { error.value = t("historySaveFailed"); }
     if (!await loadExchangeRate()) error.value = [error.value, t("rateFailed")].filter(Boolean).join(" · ");
+    try {
+      saveReportCache(credentials.queryId, data, fxRate.value, fxDate.value);
+      cacheFailed = false;
+    } catch { cacheFailed = true; }
+    if (cacheFailed) error.value = [error.value, t("reportSaveFailed")].filter(Boolean).join(" · ");
   } catch (cause) {
     error.value = `${cause.stage ? t(cause.stage) : t("syncFailed")}：${cause.code ? t(cause.code) : cause.message}`;
   } finally {
