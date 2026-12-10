@@ -84,6 +84,13 @@ function mount({ reducedMotion = false } = {}) {
   app.mount(container);
   const track = container.children.find(node => node.tag === 'section');
   const pointer = (x, extra = {}) => ({ isPrimary: true, button: 0, pointerId: 1, pointerType: 'touch', clientX: x, ...extra });
+  const touch = (x, y = 0, identifier = 0) => ({ identifier, clientX: x, clientY: y });
+  function touchMove(x, y = 0, cancelable = true) {
+    const event = new Event('touchmove', { cancelable });
+    Object.assign(event, { touches: [touch(x, y)] });
+    track.props.onTouchmove?.(event);
+    return event;
+  }
   function send(type, fields = {}, target = win) {
     const event = new Event(type);
     Object.assign(event, fields);
@@ -98,12 +105,17 @@ function mount({ reducedMotion = false } = {}) {
   step(); // Apply initial measurement before any gesture.
   return {
     track, metrics, state, frames, step,
-    down(x = 100) { track.props.onPointerdown(pointer(x)); track.props.onTouchstartPassive({ type: 'touchstart', touches: [{}] }); },
-    move(x) { track.props.onPointermove(pointer(x)); },
+    down(x = 100) { track.props.onPointerdown(pointer(x)); track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
+    touchDown(x = 100) { track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
+    touchMove,
+    move(x, y = 0) { track.props.onPointermove(pointer(x)); return touchMove(x, y); },
     up() { send('pointerup', pointer(0)); send('touchend', { touches: [] }); },
     cancel() { send('pointercancel', pointer(0)); },
+    mouseDown(x = 100) { track.props.onPointerdown(pointer(x, { pointerType: 'mouse' })); },
+    mouseMove(x) { track.props.onPointermove(pointer(x, { pointerType: 'mouse' })); },
+    mouseUp() { send('pointerup', pointer(0, { pointerType: 'mouse' })); },
     touches(count, type = 'touchend') {
-      const fields = { touches: Array.from({ length: count }, () => ({})) };
+      const fields = { touches: Array.from({ length: count }, (_, index) => touch(100, 0, index)) };
       if (type === 'touchstart') track.props.onTouchstartPassive({ type, ...fields });
       else send(type, fields);
     },
@@ -150,16 +162,73 @@ test('dragging wraps repeatedly in either direction without hitting a clamped bo
   } finally { ui.cleanup(); }
 });
 
-test('pointer cancellation does not resume autoplay while a finger remains down', () => {
+test('vertical gestures stay native and keep autoplay paused until the finger leaves', () => {
   const ui = mount();
   try {
-    ui.down(); ui.move(80); ui.step();
-    ui.move(70); ui.cancel();
+    ui.down();
+    assert.equal(ui.move(98, 20).defaultPrevented, false);
+    ui.cancel();
+    assert.equal(ui.move(60, 40).defaultPrevented, false, 'direction remains vertical');
     ui.step(); ui.step();
-    assert.equal(ui.track.scroll, 20, 'vertical pan must cancel pending horizontal movement');
+    assert.equal(ui.track.scroll, 0, 'vertical page scrolling must not move the carousel');
     ui.touches(0);
     ui.step(); ui.step();
-    assert.ok(ui.track.scroll > 20);
+    assert.ok(ui.track.scroll > 0);
+  } finally { ui.cleanup(); }
+});
+
+test('touch-only input pauses, drags both ways and resumes without pointer events', () => {
+  const ui = mount();
+  try {
+    ui.touchDown(); ui.step(); ui.step();
+    assert.equal(ui.track.scroll, 0);
+    assert.equal(ui.touchMove(70).defaultPrevented, true);
+    ui.step();
+    assert.equal(ui.track.scroll, 30);
+    ui.touchMove(130); ui.step();
+    assert.equal(ui.track.scroll, 306);
+    ui.touches(0); ui.step(); ui.step();
+    assert.ok(ui.track.scroll > 306);
+  } finally { ui.cleanup(); }
+});
+
+test('touch dragging survives cancelled pointer delivery without duplicate movement', () => {
+  const ui = mount();
+  try {
+    ui.down(); ui.cancel();
+    ui.touchMove(70); ui.step();
+    assert.equal(ui.track.scroll, 30);
+    ui.move(60); ui.step();
+    assert.equal(ui.track.scroll, 40);
+    assert.equal(ui.track.captures.size, 0, 'touch does not depend on pointer capture');
+  } finally { ui.cleanup(); }
+});
+
+test('cancelled or browser-owned touch movement leaves the next drag usable', () => {
+  const ui = mount();
+  try {
+    ui.touchDown(); ui.touchMove(70);
+    ui.touches(0, 'touchcancel'); ui.step();
+    assert.equal(ui.track.scroll, 0, 'cancelled touch must discard the queued move');
+    ui.touchDown();
+    ui.touchMove(60, 0, false); ui.step();
+    assert.equal(ui.track.scroll, 0, 'do not compete with a non-cancelable browser gesture');
+    ui.touches(0);
+    ui.touchDown(); ui.touchMove(70); ui.step();
+    assert.equal(ui.track.scroll, 30);
+  } finally { ui.cleanup(); }
+});
+
+test('mouse input still uses captured pointer dragging and releases cleanly', () => {
+  const ui = mount();
+  try {
+    ui.mouseDown();
+    assert.equal(ui.track.captures.size, 1);
+    ui.mouseMove(70); ui.step();
+    assert.equal(ui.track.scroll, 30);
+    ui.mouseUp(); ui.step(); ui.step();
+    assert.equal(ui.track.captures.size, 0);
+    assert.ok(ui.track.scroll > 30);
   } finally { ui.cleanup(); }
 });
 

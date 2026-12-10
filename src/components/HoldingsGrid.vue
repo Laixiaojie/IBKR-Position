@@ -44,6 +44,9 @@ let cycle = 0;
 let maxScroll = 0;
 let pendingScroll = null;
 let touchCount = 0;
+let touchId = null;
+let touchStartY = 0;
+let touchAxis = null;
 
 // Measure only when layout/data changes, never in the pointermove/frame path.
 function measureTrack() {
@@ -56,7 +59,7 @@ function measureTrack() {
   maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
   offset = loopOffset(pendingScroll ?? offset);
   pendingScroll = offset;
-  if (dragPointer !== null) {
+  if (dragPointer !== null || touchId !== null) {
     dragStartX = dragX;
     dragStartScroll = offset;
   }
@@ -95,6 +98,7 @@ watch(track, (element, previous) => {
   }
 }, { flush: 'post' });
 watch(positions, () => {
+  touchId = null;
   releaseTouch();
   offset = 0;
   pendingScroll = 0;
@@ -131,7 +135,9 @@ onUnmounted(() => {
   resetInteraction();
 });
 function startDrag(event) {
-  if (!event.isPrimary || event.button !== 0 || touchCount > 1) return;
+  // Touch has its own lifecycle below. Mixing both event streams can cancel
+  // or duplicate a finger drag when the browser takes over pointer delivery.
+  if (event.pointerType === "touch" || touchCount > 0 || !event.isPrimary || event.button !== 0) return;
   dragPointer = event.pointerId;
   dragStartX = dragX = event.clientX;
   dragStartScroll = pendingScroll ?? track.value.scrollLeft;
@@ -161,17 +167,53 @@ function releaseTouch(event) {
 }
 
 function updateTouches(event) {
-  // Safari can cancel the pointer when vertical scrolling/pinching takes over.
-  // Keep autoplay paused until all fingers actually leave the screen.
   if (event.type !== "touchstart" && touchCount === 0) return;
+  const previousCount = touchCount;
   touchCount = event.touches.length;
-  if (touchCount > 1 || touchCount === 0) releaseTouch();
+  if (event.type === "touchstart" && previousCount === 0 && touchCount === 1) {
+    releaseTouch();
+    const touch = event.touches[0];
+    touchId = touch.identifier;
+    touchStartY = touch.clientY;
+    touchAxis = null;
+    dragStartX = dragX = touch.clientX;
+    dragStartScroll = pendingScroll ?? track.value.scrollLeft;
+  } else if (touchCount !== 1 || event.type === "touchcancel") {
+    touchId = null;
+    touchAxis = null;
+    if (touchCount > 1 || event.type === "touchcancel") pendingScroll = null;
+  }
   touching.value = touchCount > 0 || dragPointer !== null;
   lastTime = undefined;
 }
 
+function moveTouch(event) {
+  if (touchId === null || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  if (touch.identifier !== touchId) return;
+  const dx = touch.clientX - dragStartX;
+  const dy = touch.clientY - touchStartY;
+  if (touchAxis === null) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 4) return;
+    touchAxis = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
+  }
+  if (touchAxis !== "horizontal") return;
+  // Only horizontal movement is consumed. Vertical scrolling and pinch zoom
+  // stay native. This element's touchmove listener must NOT be passive.
+  if (!event.cancelable) {
+    touchId = null;
+    pendingScroll = null;
+    return;
+  }
+  event.preventDefault();
+  dragX = touch.clientX;
+  pendingScroll = loopOffset(dragStartScroll - dx);
+}
+
 function resetInteraction() {
   touchCount = 0;
+  touchId = null;
+  touchAxis = null;
   pendingScroll = null;
   releaseTouch();
   hovering.value = false;
@@ -184,7 +226,7 @@ function visibilityChanged() {
 function trackScroll() {
   // Allow native keyboard/wheel scrolling without feeding rounded scrollLeft
   // values back into an active drag or the fractional autoplay accumulator.
-  if (dragPointer !== null || pendingScroll !== null) return;
+  if (dragPointer !== null || touchId !== null || pendingScroll !== null) return;
   const actual = track.value.scrollLeft;
   if (Math.abs(actual - offset) > 1) offset = actual;
 }
@@ -238,7 +280,7 @@ function formatSignedCurrency(amount) {
     @pointerleave="hovering = false"
     :class="{ dragging: touching, 'currency-cny': currency === 'CNY' }"
     @pointerdown="startDrag" @pointermove="drag" @lostpointercapture="releaseTouch"
-    @touchstart.passive="updateTouches"
+    @touchstart.passive="updateTouches" @touchmove="moveTouch"
     @scroll.passive="trackScroll">
     <article
       v-for="(holding, index) in cards"
