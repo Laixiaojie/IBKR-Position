@@ -33,24 +33,48 @@ let frame;
 let lastTime;
 let offset = 0;
 let observer;
+let resizeObserver;
 let visible = false;
 let motion;
 let dragPointer = null;
 let dragStartX = 0;
 let dragStartScroll = 0;
+let dragX = 0;
+let cycle = 0;
+let maxScroll = 0;
+let pendingScroll = null;
+let touchCount = 0;
+
+// Measure only when layout/data changes, never in the pointermove/frame path.
+function measureTrack() {
+  const element = track.value;
+  if (!element) return;
+  const first = element.children[0];
+  const repeat = element.children[positions.value.length];
+  cycle = looping.value && first && repeat
+    ? repeat.getBoundingClientRect().left - first.getBoundingClientRect().left : 0;
+  maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
+  offset = loopOffset(pendingScroll ?? offset);
+  pendingScroll = offset;
+  if (dragPointer !== null) {
+    dragStartX = dragX;
+    dragStartScroll = offset;
+  }
+}
 
 function loopOffset(value) {
-  const element = track.value;
-  if (!looping.value || !element?.firstElementChild) return value;
-  const cycle = (element.firstElementChild.getBoundingClientRect().width + 12) * positions.value.length;
-  return cycle > 0 ? ((value % cycle) + cycle) % cycle : value;
+  return cycle > 0 ? ((value % cycle) + cycle) % cycle : Math.max(0, Math.min(value, maxScroll));
 }
 
 function animate(time) {
   const elapsed = lastTime ? Math.min(time - lastTime, 50) : 0;
   lastTime = time;
   const element = track.value;
-  if (element && looping.value && !touching.value && !hovering.value && visible &&
+  if (element && pendingScroll !== null) {
+    offset = pendingScroll;
+    pendingScroll = null;
+    element.scrollLeft = offset;
+  } else if (element && looping.value && !touching.value && !hovering.value && visible &&
       !motion.matches && !document.hidden && !document.querySelector('dialog[open]') &&
       !element.matches(":focus-visible")) {
     offset = loopOffset(offset + elapsed * 0.018);
@@ -62,40 +86,65 @@ function animate(time) {
 watch(track, (element, previous) => {
   if (!observer) return;
   if (previous) observer.unobserve(previous);
-  if (element) observer.observe(element);
+  resizeObserver.disconnect();
+  if (element) {
+    observer.observe(element);
+    resizeObserver.observe(element);
+    if (element.firstElementChild) resizeObserver.observe(element.firstElementChild);
+    measureTrack();
+  }
 }, { flush: 'post' });
 watch(positions, () => {
+  releaseTouch();
   offset = 0;
-  if (track.value) track.value.scrollLeft = 0;
-});
+  pendingScroll = 0;
+  measureTrack();
+}, { flush: 'post' });
 onMounted(() => {
   motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
-  if (track.value) observer.observe(track.value);
+  resizeObserver = new ResizeObserver(measureTrack);
+  if (track.value) {
+    observer.observe(track.value);
+    resizeObserver.observe(track.value);
+    if (track.value.firstElementChild) resizeObserver.observe(track.value.firstElementChild);
+    measureTrack();
+  }
   window.addEventListener("pointerup", releaseTouch);
   window.addEventListener("pointercancel", releaseTouch);
+  window.addEventListener("touchend", updateTouches, { passive: true });
+  window.addEventListener("touchcancel", updateTouches, { passive: true });
+  window.addEventListener("blur", resetInteraction);
+  document.addEventListener("visibilitychange", visibilityChanged);
   frame = requestAnimationFrame(animate);
 });
 onUnmounted(() => {
   cancelAnimationFrame(frame);
   observer.disconnect();
+  resizeObserver.disconnect();
   window.removeEventListener("pointerup", releaseTouch);
   window.removeEventListener("pointercancel", releaseTouch);
+  window.removeEventListener("touchend", updateTouches);
+  window.removeEventListener("touchcancel", updateTouches);
+  window.removeEventListener("blur", resetInteraction);
+  document.removeEventListener("visibilitychange", visibilityChanged);
+  resetInteraction();
 });
 function startDrag(event) {
-  if (!event.isPrimary || event.button !== 0) return;
+  if (!event.isPrimary || event.button !== 0 || touchCount > 1) return;
   dragPointer = event.pointerId;
-  dragStartX = event.clientX;
-  dragStartScroll = track.value.scrollLeft;
+  dragStartX = dragX = event.clientX;
+  dragStartScroll = pendingScroll ?? track.value.scrollLeft;
   touching.value = true;
   track.value.setPointerCapture(event.pointerId);
 }
 
 function drag(event) {
   if (event.pointerId !== dragPointer) return;
-  // Wrap before assigning scrollLeft: the browser clamps negative values at zero.
-  track.value.scrollLeft = loopOffset(dragStartScroll + dragStartX - event.clientX);
-  offset = track.value.scrollLeft;
+  dragX = event.clientX;
+  // Coalesce high-frequency input into one write per animation frame. Wrap
+  // before writing so dragging right across zero never hits the scroll clamp.
+  pendingScroll = loopOffset(dragStartScroll + dragStartX - dragX);
 }
 
 function releaseTouch(event) {
@@ -103,15 +152,41 @@ function releaseTouch(event) {
   const element = track.value;
   const pointer = dragPointer;
   dragPointer = null;
+  if (event && event.type !== "pointerup") pendingScroll = null;
   if (element && pointer !== null && element.hasPointerCapture(pointer)) {
     element.releasePointerCapture(pointer);
   }
-  offset = track.value?.scrollLeft || 0;
-  touching.value = false;
+  touching.value = touchCount > 0;
+  lastTime = undefined;
+}
+
+function updateTouches(event) {
+  // Safari can cancel the pointer when vertical scrolling/pinching takes over.
+  // Keep autoplay paused until all fingers actually leave the screen.
+  if (event.type !== "touchstart" && touchCount === 0) return;
+  touchCount = event.touches.length;
+  if (touchCount > 1 || touchCount === 0) releaseTouch();
+  touching.value = touchCount > 0 || dragPointer !== null;
+  lastTime = undefined;
+}
+
+function resetInteraction() {
+  touchCount = 0;
+  pendingScroll = null;
+  releaseTouch();
+  hovering.value = false;
+}
+
+function visibilityChanged() {
+  if (document.hidden) resetInteraction();
 }
 
 function trackScroll() {
-  if (touching.value || hovering.value) offset = track.value.scrollLeft;
+  // Allow native keyboard/wheel scrolling without feeding rounded scrollLeft
+  // values back into an active drag or the fractional autoplay accumulator.
+  if (dragPointer !== null || pendingScroll !== null) return;
+  const actual = track.value.scrollLeft;
+  if (Math.abs(actual - offset) > 1) offset = actual;
 }
 
 function weightStyle(holding) {
@@ -163,6 +238,7 @@ function formatSignedCurrency(amount) {
     @pointerleave="hovering = false"
     :class="{ dragging: touching, 'currency-cny': currency === 'CNY' }"
     @pointerdown="startDrag" @pointermove="drag" @lostpointercapture="releaseTouch"
+    @touchstart.passive="updateTouches"
     @scroll.passive="trackScroll">
     <article
       v-for="(holding, index) in cards"
@@ -201,6 +277,8 @@ function formatSignedCurrency(amount) {
   overscroll-behavior-x: contain;
   border-radius: 16px;
   touch-action: pan-y pinch-zoom;
+  scroll-behavior: auto;
+  -webkit-user-select: none;
   user-select: none;
   cursor: grab;
 }

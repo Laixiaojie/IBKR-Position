@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parse, compileScript } from '@vue/compiler-sfc';
+import { createRenderer, h, markRaw, nextTick, reactive } from 'vue';
+
+// Run the actual component and its event bindings against a deterministic host.
+// This measures event/layout work, not physical iOS rendering performance.
+const file = new URL('../src/components/HoldingsGrid.vue', import.meta.url);
+const { descriptor } = parse(readFileSync(file, 'utf8'));
+const compiled = compileScript(descriptor, { id: 'holdings-test', inlineTemplate: true }).content
+  .replace(/from (['"])vue\1/g, `from '${import.meta.resolve('vue')}'`)
+  .replace(/from (['"])\.\.\/([^'"]+)\1/g, (_, quote, path) => `from '${new URL(`../src/${path}`, import.meta.url).href}'`);
+const previousDocument = globalThis.document;
+globalThis.document = { documentElement: {} };
+let Holdings;
+try { ({ default: Holdings } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)); }
+finally { globalThis.document = previousDocument; }
+
+function mount({ reducedMotion = false } = {}) {
+  const metrics = { layoutReads: 0, scrollReads: 0, writes: 0 };
+  let cardWidth = 100;
+  class Element {
+    constructor(tag) {
+      Object.assign(this, { tag, childNodes: [], props: {}, parent: null, scroll: 0, captures: new Set() });
+      markRaw(this);
+    }
+    get children() { return this.childNodes.filter(node => !node.tag.startsWith('#')); }
+    get firstElementChild() { return this.children[0]; }
+    get clientWidth() { metrics.layoutReads++; return cardWidth * 2.5 + 24; }
+    get scrollWidth() { metrics.layoutReads++; return this.children.length * (cardWidth + 12) - 12; }
+    get scrollLeft() { metrics.scrollReads++; return this.scroll; }
+    set scrollLeft(value) { metrics.writes++; this.scroll = Math.max(0, Math.min(value, this.children.length * (cardWidth + 12) - 12 - (cardWidth * 2.5 + 24))); }
+    getBoundingClientRect() {
+      metrics.layoutReads++;
+      return { left: this.parent.children.indexOf(this) * (cardWidth + 12) - this.parent.scroll, width: cardWidth };
+    }
+    matches() { return false; }
+    setPointerCapture(id) { this.captures.add(id); }
+    hasPointerCapture(id) { return this.captures.has(id); }
+    releasePointerCapture(id) {
+      this.captures.delete(id);
+      this.props.onLostpointercapture?.({ type: 'lostpointercapture', pointerId: id });
+    }
+  }
+  const win = new EventTarget();
+  win.matchMedia = () => ({ matches: reducedMotion });
+  const doc = new EventTarget();
+  doc.hidden = false;
+  doc.querySelector = () => null;
+  const frames = new Map();
+  let frameId = 0, time = 0, resizeObserver;
+  const globals = {
+    window: win, document: doc,
+    requestAnimationFrame: fn => { frames.set(++frameId, fn); return frameId; },
+    cancelAnimationFrame: id => frames.delete(id),
+    IntersectionObserver: class { constructor(fn) { this.fn = fn; } observe() { this.fn([{ isIntersecting: true }]); } unobserve() {} disconnect() {} },
+    ResizeObserver: class { constructor(fn) { this.fn = fn; resizeObserver = this; } observe() {} disconnect() {} }
+  };
+  const saved = Object.fromEntries(Object.keys(globals).map(key => [key, globalThis[key]]));
+  Object.assign(globalThis, globals);
+  const renderer = createRenderer({
+    createElement: tag => new Element(tag),
+    createText: text => Object.assign(new Element('#text'), { text }),
+    createComment: text => Object.assign(new Element('#comment'), { text }),
+    setText: (node, text) => { node.text = text; },
+    setElementText: (node, text) => { node.childNodes = []; node.text = text; },
+    parentNode: node => node.parent,
+    nextSibling: node => node.parent?.childNodes[node.parent.childNodes.indexOf(node) + 1] || null,
+    patchProp: (node, key, old, value) => { node.props[key] = value; },
+    insert(node, parent, anchor) {
+      if (node.parent) node.parent.childNodes.splice(node.parent.childNodes.indexOf(node), 1);
+      node.parent = parent;
+      const index = anchor ? parent.childNodes.indexOf(anchor) : -1;
+      if (index < 0) parent.childNodes.push(node); else parent.childNodes.splice(index, 0, node);
+    },
+    remove(node) { node.parent?.childNodes.splice(node.parent.childNodes.indexOf(node), 1); node.parent = null; }
+  });
+  const state = reactive({ holdings: [
+    { symbol: 'AAA', positionValue: 100 }, { symbol: 'BBB', positionValue: 200 }
+  ] });
+  const app = renderer.createApp({ render: () => h(Holdings, state) });
+  const container = new Element('main');
+  app.mount(container);
+  const track = container.children.find(node => node.tag === 'section');
+  const pointer = (x, extra = {}) => ({ isPrimary: true, button: 0, pointerId: 1, pointerType: 'touch', clientX: x, ...extra });
+  function send(type, fields = {}, target = win) {
+    const event = new Event(type);
+    Object.assign(event, fields);
+    target.dispatchEvent(event);
+  }
+  function step() {
+    time += 16;
+    const callbacks = [...frames.values()];
+    frames.clear();
+    callbacks.forEach(fn => fn(time));
+  }
+  step(); // Apply initial measurement before any gesture.
+  return {
+    track, metrics, state, frames, step,
+    down(x = 100) { track.props.onPointerdown(pointer(x)); track.props.onTouchstartPassive({ type: 'touchstart', touches: [{}] }); },
+    move(x) { track.props.onPointermove(pointer(x)); },
+    up() { send('pointerup', pointer(0)); send('touchend', { touches: [] }); },
+    cancel() { send('pointercancel', pointer(0)); },
+    touches(count, type = 'touchend') {
+      const fields = { touches: Array.from({ length: count }, () => ({})) };
+      if (type === 'touchstart') track.props.onTouchstartPassive({ type, ...fields });
+      else send(type, fields);
+    },
+    resize(width) { cardWidth = width; resizeObserver.fn(); },
+    blur() { send('blur'); },
+    hide() { doc.hidden = true; send('visibilitychange', {}, doc); },
+    cleanup() { app.unmount(); Object.assign(globalThis, saved); }
+  };
+}
+
+test('high-frequency touch moves cause one scroll write per frame and no layout reads', () => {
+  const ui = mount();
+  try {
+    ui.down();
+    const before = { ...ui.metrics };
+    for (let x = 99; x >= 70; x--) ui.move(x);
+    assert.deepEqual(ui.metrics, before, 'pointermove must only update the pending position');
+    ui.step();
+    assert.equal(ui.track.scroll, 30);
+    assert.equal(ui.metrics.writes - before.writes, 1);
+    assert.equal(ui.metrics.layoutReads, before.layoutReads);
+    assert.equal(ui.metrics.scrollReads, before.scrollReads);
+    ui.step();
+    assert.equal(ui.track.scroll, 30, 'held finger pauses autoplay');
+    ui.move(60);
+    ui.up();
+    ui.step();
+    assert.equal(ui.track.scroll, 40, 'release preserves the last unpainted move');
+    ui.step();
+    assert.ok(ui.track.scroll > 40, 'autoplay resumes from the final drag position');
+  } finally { ui.cleanup(); }
+});
+
+test('dragging wraps repeatedly in either direction without hitting a clamped boundary', () => {
+  const ui = mount();
+  try {
+    ui.down(100);
+    ui.move(130); ui.step();
+    assert.equal(ui.track.scroll, 306);
+    ui.move(802); ui.step();
+    assert.equal(ui.track.scroll, 306);
+    ui.move(-602); ui.step();
+    assert.equal(ui.track.scroll, 30);
+  } finally { ui.cleanup(); }
+});
+
+test('pointer cancellation does not resume autoplay while a finger remains down', () => {
+  const ui = mount();
+  try {
+    ui.down(); ui.move(80); ui.step();
+    ui.move(70); ui.cancel();
+    ui.step(); ui.step();
+    assert.equal(ui.track.scroll, 20, 'vertical pan must cancel pending horizontal movement');
+    ui.touches(0);
+    ui.step(); ui.step();
+    assert.ok(ui.track.scroll > 20);
+  } finally { ui.cleanup(); }
+});
+
+test('pinch/multi-touch stays paused until the last touch ends; blur clears a stuck drag', () => {
+  const ui = mount();
+  try {
+    ui.down();
+    ui.touches(2, 'touchstart');
+    ui.move(20); ui.step();
+    ui.touches(1); ui.step();
+    assert.equal(ui.track.scroll, 0);
+    ui.touches(0, 'touchcancel'); ui.step(); ui.step();
+    assert.ok(ui.track.scroll > 0);
+    ui.down(); ui.move(-100); ui.blur();
+    const before = ui.track.scroll;
+    ui.step(); ui.step();
+    assert.ok(ui.track.scroll > before && ui.track.scroll < before + 1);
+    ui.hide();
+    const hidden = ui.track.scroll;
+    ui.step(); ui.step();
+    assert.equal(ui.track.scroll, hidden);
+  } finally { ui.cleanup(); }
+  assert.equal(ui.frames.size, 0, 'unmount cancels the animation loop');
+});
+
+test('resize rebases an active drag; replacing data resets to the new first card', async () => {
+  const ui = mount();
+  try {
+    ui.down(); ui.move(80); ui.step();
+    ui.resize(120); ui.step();
+    ui.move(70); ui.step();
+    assert.equal(ui.track.scroll, 30);
+    ui.state.holdings = [{ symbol: 'NEW', positionValue: 400 }];
+    await nextTick(); ui.step();
+    assert.equal(ui.track.scroll, 0);
+    ui.up(); ui.step(); ui.step();
+    assert.equal(ui.track.scroll, 0, 'a short list should not autoplay');
+  } finally { ui.cleanup(); }
+});
+
+test('reduced motion disables autoplay but still permits manual dragging', () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    ui.step(); ui.step(); assert.equal(ui.track.scroll, 0);
+    ui.down(); ui.move(75); ui.step(); ui.up(); ui.step(); ui.step();
+    assert.equal(ui.track.scroll, 25);
+  } finally { ui.cleanup(); }
+});

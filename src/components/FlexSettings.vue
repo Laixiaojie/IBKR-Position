@@ -58,8 +58,11 @@ function submit() {
     <section class="access-sheet" aria-labelledby="access-title">
       <header class="access-brand">
         <span>{{ t('title') }}</span>
-        <button v-if="editing" type="button" :disabled="busy" @click="$emit('cancel')">{{ t('back') }}</button>
-        <button type="button" class="skip-button" :disabled="busy" @click="$emit('skip')">{{ t('skip') }}</button>
+        <button type="button" class="close-button" :disabled="busy" :aria-label="t('close')" :title="t('close')" @click="dismiss">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="m6 6 12 12M6 18 18 6" />
+          </svg>
+        </button>
       </header>
       <h1 id="access-title">{{ editing ? t('account') : t('loginTitle') }}</h1>
       <p class="access-note">{{ t('accountNote') }}</p>
@@ -144,7 +147,11 @@ function submit() {
   font-weight: 600;
   cursor: pointer;
 }
-.skip-button { margin-left: auto; }
+.close-button { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; margin-left: auto; border-radius: 6px; touch-action: manipulation; }
+.close-button svg { width: 20px; height: 20px; }
+@media (hover: hover) and (pointer: fine) {
+  .close-button:enabled:hover { background: var(--accent-soft); }
+}
 .access-brand button:disabled { opacity: .5; cursor: default; }
 .access-sheet h1 {
   margin: 38px 0 12px;
