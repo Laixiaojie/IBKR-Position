@@ -6,7 +6,6 @@ import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { fetchFrontendStatement } from "./flexClient.js";
 import { proxyOrigin } from "./proxyConfig.js";
-import { sampleReport, sampleEquityHistory } from "./sampleReport.js";
 import { readEquityHistory, recordEquity, saveEquityHistory } from "./equityHistory.js";
 import { readReportCache, saveReportCache } from "./reportCache.js";
 import { language, t, toggleLanguage } from "./i18n.js";
@@ -33,14 +32,12 @@ const saved = ref(readCredentials());
 const cached = readReportCache(saved.value.queryId);
 const hasCredentials = computed(() => Boolean(saved.value.token && saved.value.queryId));
 const loginOpen = ref(!hasCredentials.value);
-const demo = ref(!cached);
 const busy = ref(false);
 const error = ref("");
 const avatar = ref(null);
-const report = ref(cached?.report ?? sampleReport);
+const report = ref(cached?.report ?? null);
 const equityHistory = ref(readEquityHistory(saved.value.queryId));
-const visibleHistory = computed(() => demo.value ? sampleEquityHistory : equityHistory.value);
-const fxRate = ref(cached ? cached.fxRate : 7.2);
+const fxRate = ref(cached?.fxRate ?? null);
 const displayCurrency = ref("USD");
 const rateBusy = ref(false);
 const fxDate = ref(cached?.fxDate ?? "");
@@ -97,15 +94,6 @@ async function closeAccount() {
   avatar.value?.focus();
 }
 
-async function skipLogin() {
-  report.value = sampleReport;
-  fxRate.value = 7.2;
-  fxDate.value = "";
-  displayCurrency.value = "USD";
-  demo.value = true;
-  await closeAccount();
-}
-
 async function saveSettings(credentials, costRate) {
   try {
     const queryChanged = saved.value.queryId !== credentials.queryId;
@@ -115,10 +103,9 @@ async function saveSettings(credentials, costRate) {
     costFxRate.value = costRate;
     if (queryChanged) {
       const next = readReportCache(credentials.queryId);
-      report.value = next?.report ?? sampleReport;
-      demo.value = !next;
+      report.value = next?.report ?? null;
       equityHistory.value = readEquityHistory(credentials.queryId);
-      fxRate.value = next ? next.fxRate : 7.2;
+      fxRate.value = next?.fxRate ?? null;
       fxDate.value = next?.fxDate ?? "";
       displayCurrency.value = "USD";
     }
@@ -134,7 +121,6 @@ async function sync(credentials) {
   error.value = "";
   try {
     const data = await fetchFrontendStatement(credentials);
-    demo.value = false;
     report.value = data;
     equityHistory.value = recordEquity(readEquityHistory(credentials.queryId), data);
     // Save immediately so reloading during the exchange-rate request keeps this report.
@@ -161,7 +147,7 @@ async function sync(credentials) {
 <template>
   <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials"
     :cost-rate="costFxRate" :busy="busy" :error="error"
-    @submit="saveSettings" @cancel="closeAccount" @skip="skipLogin" />
+    @submit="saveSettings" @cancel="closeAccount" @skip="closeAccount" />
   <main class="phone" :aria-label="t('overview')">
     <header class="topbar">
       <div class="title">
@@ -204,16 +190,32 @@ async function sync(credentials) {
     <div class="report-tools">
       <p v-if="error && !loginOpen" role="alert">{{ error }}</p>
     </div>
-    <PortfolioSummary :holdings="sortedHoldings" :cash-balances="report?.cashBalances || []"
-      :history="visibleHistory"
+    <PortfolioSummary v-if="report" :holdings="sortedHoldings" :cash-balances="report.cashBalances"
+      :history="equityHistory"
       :fx-rate="fxRate" :cost-fx-rate="costFxRate" :ready="Boolean(report)"
       :to-date="report?.toDate"
-      :demo="demo"
       :rate-busy="rateBusy"  @currency-toggle="toggleCurrency"
       :can-refresh="Boolean(saved.token)" :busy="busy" @refresh="hasCredentials ? sync(saved) : openAccount()" />
     <template v-if="report">
       <HoldingsGrid :holdings="sortedHoldings" :cash-balances="report.cashBalances" />
       <TradeRecords :trades="report.trades" />
     </template>
+    <section v-else class="report-empty" :aria-label="t('noReport')">
+      <p>{{ t('noReport') }}</p>
+      <button type="button" :disabled="busy" :aria-busy="busy"
+        @click="hasCredentials ? sync(saved) : openAccount()">
+        {{ busy ? t('syncing') : t(hasCredentials ? 'loadReport' : 'loginTitle') }}
+      </button>
+    </section>
   </main>
 </template>
+
+<style scoped>
+.report-empty { padding: 48px 16px; text-align: center; }
+.report-empty p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.report-empty button { min-height: 44px; padding: 10px 18px; border: 0; border-radius: 10px; background: var(--button-bg); color: var(--button-ink); font: inherit; font-size: 13px; cursor: pointer; touch-action: manipulation; }
+.report-empty button:disabled { opacity: .6; cursor: wait; }
+@media (hover: hover) and (pointer: fine) {
+  .report-empty button:enabled:hover { background: var(--button-hover); }
+}
+</style>

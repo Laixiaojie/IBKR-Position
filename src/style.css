@@ -733,6 +733,5 @@ h1 {
   }
 }
 
-.demo-label { margin-right: auto; color: var(--muted); font-size: 12px; }
 
 ::selection { color: var(--text); background: var(--accent-soft); }

@@ -2,7 +2,7 @@
 import { t } from "../i18n.js";
 import { computed } from "vue";
 import EquityTrend from "./EquityTrend.vue";
-import { portfolioEquity } from "../equityHistory.js";
+import { equityChange, portfolioEquity } from "../equityHistory.js";
 import { formatNumber } from "../format.js";
 import { useCurrency } from "../useCurrency.js";
 const { currency, formatMoney } = useCurrency();
@@ -10,7 +10,6 @@ import { usePrivacy } from "../usePrivacy.js";
 const { numbersHidden, displayNumber } = usePrivacy();
 
 const props = defineProps({
-  demo: Boolean,
   rateBusy: Boolean,
   toDate: String,
   holdings: Array,
@@ -29,15 +28,23 @@ const reportDate = computed(() => {
 });
 
 const portfolioValue = computed(() => portfolioEquity(props));
+const dailyChange = computed(() => props.ready ? equityChange(props.history, props) : null);
+const dailyChangeLabel = computed(() => {
+  if (!dailyChange.value) return "—";
+  const formatted = formatMoney(dailyChange.value.amount);
+  return formatted === "—" ? formatted : (dailyChange.value.amount >= 0 ? "+" : "") + formatted;
+});
+const costRate = computed(() => Number(props.costFxRate) > 0 && Number.isFinite(Number(props.costFxRate))
+  ? Number(props.costFxRate) : null);
 const equityLabel = computed(() => props.ready
   ? formatMoney(portfolioValue.value).replace(/([$¥])/, "$1\u202f")
   : "—"
 );
 const cnyProfit = computed(() =>
-  props.fxRate ? portfolioValue.value * (props.fxRate - (Number(props.costFxRate) || 7.25)) : 0
+  props.fxRate && costRate.value !== null ? portfolioValue.value * (props.fxRate - costRate.value) : 0
 );
 const fxProfit = computed(() => {
-  if (!props.ready || !Number.isFinite(props.fxRate) || props.fxRate <= 0) return null;
+  if (!props.ready || costRate.value === null || !Number.isFinite(props.fxRate) || props.fxRate <= 0) return null;
   return currency.value === "CNY" ? cnyProfit.value : cnyProfit.value / props.fxRate;
 });
 </script>
@@ -76,7 +83,6 @@ const fxProfit = computed(() => {
     <div class="equity-block">
       <h2>{{ t('equity') }}
         <span>{{ currency }}</span>
-        <small v-if="demo" class="preview-label">{{ t('demo') }}</small>
       </h2>
       <div class="equity-stage">
         <EquityTrend :history="history" />
@@ -84,10 +90,18 @@ const fxProfit = computed(() => {
       </div>
     </div>
     <dl class="overview-fx">
+      <div class="daily-profit">
+        <dt :title="t('dailyProfitNote')">{{ t('dailyProfit') }}</dt>
+        <dd>{{ displayNumber(dailyChangeLabel) }}</dd>
+        <div class="fx-cost">
+          <template v-if="dailyChange">{{ t('comparedWith') }} {{ displayNumber(dailyChange.previousDate.replaceAll('-', '.')) }}</template>
+          <template v-else>{{ t('noPreviousEquity') }}</template>
+        </div>
+      </div>
       <div class="fx-rate">
-        <dt>USD / CNY</dt>
-        <dd>{{ displayNumber(fxRate ? formatNumber(fxRate, 4) : '—') }}</dd>
-        <div class="fx-cost">{{ t('cost') }} {{ displayNumber(formatNumber(costFxRate, 4)) }}</div>
+        <dt>{{ t('costFx') }}</dt>
+        <dd>{{ displayNumber(costRate !== null ? formatNumber(costRate, 4) : '—') }}</dd>
+        <div class="fx-cost">USD / CNY</div>
       </div>
       <div class="fx-profit">
         <dt>{{ t('fxProfit') }} <span>{{ currency }}</span></dt>
@@ -136,13 +150,14 @@ const fxProfit = computed(() => {
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
 }
-.overview-fx { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; margin: 0; }
+.overview-fx { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .85fr) minmax(0, 1.2fr); gap: 12px; margin: 0; }
+.overview-fx > div { min-width: 0; }
 .overview-fx dt { color: var(--overview-muted); font-size: 11px; margin-bottom: 8px; }
 .overview-fx dt span { margin-left: 4px; font-size: 9px; color: var(--overview-muted); }
-.overview-fx dd { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.preview-label { margin-left: auto; color: var(--overview-muted); font-size: 10px; font-weight: 400; }
+.overview-fx dd { margin: 0; font-size: clamp(13px, 4.6cqi, 18px); font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .fx-profit { text-align: right; }
-.fx-cost { margin-top: 7px; font-size: 10px; color: var(--overview-muted); }
+.fx-rate { text-align: center; }
+.fx-cost { margin-top: 7px; font-size: 10px; line-height: 1.5; color: var(--overview-muted); }
 .spinning { animation: refresh-spin 1s linear infinite; }
 @keyframes refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinning { animation: none; } .overview-button, .currency-switch { transition: none; } }

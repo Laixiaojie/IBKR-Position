@@ -52,7 +52,7 @@ test("missing, corrupt and unavailable storage fall back safely; invalid reports
   assert.throws(() => saveReportCache("77", report, null, "", { setItem: () => { throw new Error("quota"); } }), /quota/);
 });
 
-test("unavailable FX never falls back to the demo rate and empty real portfolios remain cacheable", () => {
+test("unavailable FX remains null and empty real portfolios remain cacheable", () => {
   const storage = memory();
   const empty = { ...report, holdings: [], cashBalances: [], trades: [] };
   for (const rate of [null, 0, -1, "7.2", Infinity]) {

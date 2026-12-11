@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeEquityHistory, readEquityHistory, recordEquity, saveEquityHistory, reportDay, portfolioEquity } from "../src/equityHistory.js";
-import { sampleReport, sampleEquityHistory } from "../src/sampleReport.js";
+import { equityChange, mergeEquityHistory, readEquityHistory, recordEquity, saveEquityHistory, reportDay, portfolioEquity } from "../src/equityHistory.js";
 
 test("uses report end date, overwrites same day, sorts and retains 60 distinct dates", () => {
   let history = [];
@@ -34,7 +33,7 @@ test("invalid dates and non-finite stored values are discarded; zero and negativ
 test("browser history survives reload and remains separated by query", () => {
   const data = new Map();
   const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
-  const history = recordEquity([], sampleReport);
+  const history = recordEquity([], { toDate: "20261203", holdings: [{ positionValue: 100 }], cashBalances: [] });
   saveEquityHistory('query-a', history, storage);
   assert.deepEqual(readEquityHistory('query-a', storage), history);
   assert.deepEqual(readEquityHistory('query-b', storage), []);
@@ -42,9 +41,24 @@ test("browser history survives reload and remains separated by query", () => {
   assert.deepEqual(readEquityHistory('blocked', { getItem: () => { throw new Error('blocked'); } }), []);
 });
 
-test("demo has 60 dated points and ends at the displayed portfolio equity", () => {
-  assert.equal(sampleEquityHistory.length, 60);
-  assert.equal(new Set(sampleEquityHistory.map(item => item.date)).size, 60);
-  assert.equal(sampleEquityHistory.at(-1).date, reportDay(sampleReport.toDate));
-  assert.equal(sampleEquityHistory.at(-1).value, Math.round(portfolioEquity(sampleReport) * 100) / 100);
+test("equity change uses the nearest earlier date, including cash, and ignores same-day/newer entries", () => {
+  const report = { toDate: '20261207', holdings: [{ positionValue: 800 }], cashBalances: [{ currencyPrimary: 'USD', netCashBalanceSLB: 200 }] };
+  const history = [
+    { date: '2026-12-08', value: 1300 }, { date: '2026-12-07', value: 1000 },
+    { date: '2026-12-04', value: 950 }, { date: '2026-12-03', value: 700 }
+  ];
+  assert.deepEqual(equityChange(history, report), { amount: 50, previousDate: '2026-12-04' });
+  report.holdings[0].positionValue = 700;
+  assert.equal(equityChange(history, report).amount, -50);
+  report.holdings[0].positionValue = 750;
+  assert.equal(equityChange(history, report).amount, 0);
+});
+
+test("equity change is unavailable without an earlier valid observation or report date", () => {
+  const report = { toDate: '20261207', holdings: [], cashBalances: [] };
+  assert.equal(equityChange([], report), null);
+  assert.equal(equityChange([{ date: '20261207', value: 100 }], report), null);
+  assert.equal(equityChange([{ date: '20261204', value: Infinity }], report), null);
+  assert.equal(equityChange([{ date: '20261204', value: 100 }], { ...report, toDate: 'bad' }), null);
+  assert.deepEqual(equityChange([{ date: '20261204', value: 0 }], report), { amount: 0, previousDate: '2026-12-04' });
 });

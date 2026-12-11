@@ -16,6 +16,17 @@ export function portfolioEquity(report) {
     + (Number(balance?.netCashBalanceSLB) || 0);
 }
 
+export function equityChange(history, report) {
+  const date = reportDay(report.toDate);
+  if (!date) return null;
+  // Compare against an earlier report, never a same-day refresh or a newer
+  // cached entry when the user queries an older date.
+  const previous = mergeEquityHistory(history, null).filter(item => item.date < date).at(-1);
+  const value = portfolioEquity(report);
+  if (!previous || !Number.isFinite(value)) return null;
+  return { amount: value - previous.value, previousDate: previous.date };
+}
+
 export function mergeEquityHistory(history, entry) {
   const byDate = new Map();
   for (const item of [...(Array.isArray(history) ? history : []), entry]) {
