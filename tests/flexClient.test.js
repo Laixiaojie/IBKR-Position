@@ -109,3 +109,70 @@ test("SendRequest 1003 explains the failed stage and does not invent a reference
   assert.equal(calls.length, 1);
   assert.ok(new URL(calls[0]).pathname === "/ibkr-flex/SendRequest");
 });
+
+test("refresh keeps an unrecorded selected range even when other dates are cached", async () => {
+  const calls = [];
+  const report = await fetchFrontendStatement({ token: 'test', queryId: '77', fromDate: '2026-11-01', toDate: '2026-12-07' }, {
+    now: new Date(2026, 11, 11), history: [{ date: '2026-12-10', value: 100 }], currentReport: { toDate: '20261210' },
+    wait: async () => {}, fetcher: async (url, options) => { calls.push(JSON.parse(options.body)); return reply(calls.length === 1 ? success : statement); }
+  });
+  assert.equal(calls[0].fd, '20261101');
+  assert.equal(calls[0].td, '20261207');
+  assert.equal(report.toDate, '20261207');
+});
+
+test("a recorded date advances to the latest eligible day and always makes both requests", async () => {
+  for (const options of [
+    { history: [{ date: '2026-12-07', value: 0 }] },
+    { history: [], currentReport: { toDate: '20261207' } },
+    { history: [{ date: '20261207', value: 100 }, { date: '20261210', value: 200 }] }
+  ]) {
+    const credentials = { token: 'test', queryId: '77', fromDate: '2026-11-01', toDate: '2026-12-07' };
+    const calls = [];
+    const report = await fetchFrontendStatement(credentials, {
+      ...options, now: new Date(2026, 11, 11), wait: async () => {},
+      fetcher: async (url, request) => { calls.push({ url, body: JSON.parse(request.body) }); return reply(calls.length === 1 ? success : statement); }
+    });
+    assert.equal(calls.length, 2);
+    assert.ok(calls[0].url.endsWith('/SendRequest'));
+    assert.equal(calls[0].body.fd, '20261210');
+    assert.equal(calls[0].body.td, '20261210');
+    assert.ok(calls[1].url.endsWith('/GetStatement'));
+    assert.equal(calls[1].body.q, '123456');
+    assert.equal(report.fromDate, '20261210');
+    assert.equal(report.toDate, '20261210');
+    assert.equal(credentials.toDate, '2026-12-07', 'date resolution must not mutate saved credentials before success');
+  }
+});
+
+test("already cached latest day still refreshes, skipping weekends and handling year boundaries", async () => {
+  for (const [now, latest] of [
+    [new Date(2026, 11, 12), '20261211'],
+    [new Date(2026, 11, 13), '20261211'],
+    [new Date(2026, 11, 14), '20261211'],
+    [new Date(2027, 0, 1), '20261231']
+  ]) {
+    const iso = latest.replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    const calls = [];
+    const report = await fetchFrontendStatement({ token: 'test', queryId: '77', toDate: iso }, {
+      now, history: [{ date: iso, value: 100 }], wait: async () => {},
+      fetcher: async (url, options) => { calls.push(JSON.parse(options.body)); return reply(calls.length === 1 ? success : statement); }
+    });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].fd, latest);
+    assert.equal(calls[0].td, latest);
+    assert.equal(report.toDate, latest);
+  }
+});
+
+test("invalid history cannot advance the requested day; failed refresh does not change credentials", async () => {
+  const credentials = { token: 'test', queryId: '77', fromDate: '2026-11-01', toDate: '2026-12-07' };
+  const calls = [];
+  await assert.rejects(fetchFrontendStatement(credentials, {
+    now: new Date(2026, 11, 11), history: [null, { date: '20261207', value: Infinity }],
+    fetcher: async (url, options) => { calls.push(JSON.parse(options.body)); throw new TypeError('offline'); }
+  }), { code: 'directNetwork', stage: 'SendRequest' });
+  assert.equal(calls[0].fd, '20261101');
+  assert.equal(calls[0].td, '20261207');
+  assert.equal(credentials.toDate, '2026-12-07');
+});

@@ -1,4 +1,5 @@
 import { proxyOrigin } from "./proxyConfig.js";
+import { reportDay } from "./equityHistory.js";
 
 const schemas = {
   cashBalances: { currencyPrimary: "CurrencyPrimary", netCashBalanceSLB: "NetCashBalanceSLB", netCashBalanceSLBSecurities: "NetCashBalanceSLBSecurities", netCashBalanceSLBCommodities: "NetCashBalanceSLBCommodities" },
@@ -68,8 +69,16 @@ export function flexDateRange(now = new Date(), selectedDate = "", selectedStart
 // Only read protocol control fields. Never use the response URL or display raw XML/token.
 const field = (text, name) => text.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, "i"))?.[1] || "";
 
-export async function fetchFrontendStatement(credentials, { fetcher = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = new Date(), proxyBase = proxyOrigin } = {}) {
-  const dates = flexDateRange(now, credentials.toDate, credentials.fromDate);
+export async function fetchFrontendStatement(credentials, { fetcher = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = new Date(), proxyBase = proxyOrigin, history = [], currentReport = null } = {}) {
+  let dates = flexDateRange(now, credentials.toDate, credentials.fromDate);
+  const requestedDay = reportDay(dates.toDate);
+  const alreadyRecorded = reportDay(currentReport?.toDate) === requestedDay
+    || history.some(item => reportDay(item?.date) === requestedDay && typeof item?.value === "number" && Number.isFinite(item.value));
+  if (alreadyRecorded) {
+    const latest = flexDateRange(now).toDate;
+    dates = { fromDate: latest, toDate: latest };
+  }
+  // History selects the request date; it never replaces a fresh network query.
   async function request(endpoint, query) {
     const params = new URLSearchParams({ t: credentials.token, q: query, v: "3" });
     if (endpoint === "SendRequest") {

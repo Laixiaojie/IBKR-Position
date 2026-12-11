@@ -6,7 +6,7 @@ import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { fetchFrontendStatement } from "./flexClient.js";
 import { proxyOrigin } from "./proxyConfig.js";
-import { readEquityHistory, recordEquity, saveEquityHistory } from "./equityHistory.js";
+import { readEquityHistory, recordEquity, reportDay, saveEquityHistory } from "./equityHistory.js";
 import { readReportCache, saveReportCache } from "./reportCache.js";
 import { language, t, toggleLanguage } from "./i18n.js";
 import { theme, toggleTheme } from "./theme.js";
@@ -120,9 +120,21 @@ async function sync(credentials) {
   busy.value = true;
   error.value = "";
   try {
-    const data = await fetchFrontendStatement(credentials);
+    const data = await fetchFrontendStatement(credentials, {
+      history: [...equityHistory.value, ...readEquityHistory(credentials.queryId)],
+      currentReport: report.value
+    });
     report.value = data;
-    equityHistory.value = recordEquity(readEquityHistory(credentials.queryId), data);
+    equityHistory.value = recordEquity([...equityHistory.value, ...readEquityHistory(credentials.queryId)], data);
+    // Only advance the saved range after a successful report, so failures keep
+    // the original selection available for retrying or choosing an earlier day.
+    let settingsFailed = false;
+    const nextCredentials = { ...credentials, fromDate: reportDay(data.fromDate), toDate: reportDay(data.toDate) };
+    if (nextCredentials.fromDate !== credentials.fromDate || nextCredentials.toDate !== credentials.toDate) {
+      saved.value = nextCredentials;
+      try { localStorage.setItem(storageKey, JSON.stringify(nextCredentials)); }
+      catch { settingsFailed = true; }
+    }
     // Save immediately so reloading during the exchange-rate request keeps this report.
     let cacheFailed = false;
     try { saveReportCache(credentials.queryId, data); }
@@ -135,6 +147,7 @@ async function sync(credentials) {
       cacheFailed = false;
     } catch { cacheFailed = true; }
     if (cacheFailed) error.value = [error.value, t("reportSaveFailed")].filter(Boolean).join(" · ");
+    if (settingsFailed) error.value = [error.value, t("saveFailed")].filter(Boolean).join(" · ");
   } catch (cause) {
     error.value = `${cause.stage ? t(cause.stage) : t("syncFailed")}：${cause.code ? t(cause.code) : cause.message}`;
   } finally {
