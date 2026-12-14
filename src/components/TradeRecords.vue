@@ -1,65 +1,77 @@
 <script setup>
-import { t } from "../i18n.js";
 import { computed } from "vue";
+import { t } from "../i18n.js";
+import { Rows3 } from "../icons.js";
 import { formatNumber, formatPercent } from "../format.js";
+import { reportDay } from "../equityHistory.js";
 import { usePrivacy } from "../usePrivacy.js";
-const { displayNumber } = usePrivacy();
 import { useCurrency } from "../useCurrency.js";
-const { currency, formatMoney } = useCurrency();
 
 const props = defineProps({ trades: Array });
-const sortedTrades = computed(() => [...props.trades].sort((a, b) => {
-  const left = `${a.tradeDate || ""} ${a.dateTime || ""}`;
-  const right = `${b.tradeDate || ""} ${b.dateTime || ""}`;
-  return right.localeCompare(left);
-}));
-
-function formatTradeTime(value) {
-  const time = String(value || "").split(";")[1] || "";
-  return time.length === 6 ? `${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}` : time;
-}
+const { displayNumber, numbersHidden } = usePrivacy();
+const { currency, formatMoney } = useCurrency();
+const sortedTrades = computed(() => props.trades.map(trade => ({
+  ...trade,
+  direction: trade.side.toLowerCase(),
+  timestamp: `${trade.tradeDate || ''} ${trade.dateTime || ''}`,
+  date: reportDay(trade.tradeDate) || trade.tradeDate,
+  time: trade.dateTime?.split(';')[1]?.replace(/^(\d{2})(\d{2})(\d{2})$/, '$1:$2:$3')
+})).sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 </script>
 
 <template>
   <div class="section-head">
-    <h2>{{ t('trades') }}</h2><span>{{ currency }}</span>
+    <h2><Rows3 aria-hidden="true" />{{ t('trades') }}<span v-if="!numbersHidden" class="count">{{ trades.length }}</span></h2>
+    <span>{{ currency }}</span>
   </div>
-
-  <section class="trades-panel" :aria-label="t('trades')">
-    <div v-if="sortedTrades.length" class="trades-scroll">
-      <table class="trades-table">
-        <thead>
-          <tr>
-            <th>{{ t('side') }}</th>
-            <th>{{ t('symbol') }}</th>
-            <th>{{ t('date') }}</th>
-            <th class="trade-number">{{ t('price') }}</th>
-            <th class="trade-number">{{ t('quantity') }}</th>
-            <th class="trade-number">{{ t('commission') }}</th>
-            <th class="trade-number">{{ t('proceeds') }}</th>
-            <th class="trade-number">{{ t('weight') }}</th>
-            <th>{{ t('time') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(trade, index) in sortedTrades" :key="`${trade.symbol}-${trade.dateTime}-${index}`">
-            <td>
-              <span class="trade-side" :class="String(trade.side || '').toLowerCase()">
-                {{ ['BUY', 'SELL'].includes(String(trade.side).toUpperCase()) ? t(String(trade.side).toLowerCase()) : trade.side }}
-              </span>
-            </td>
-            <td>{{ trade.symbol }}</td>
-            <td>{{ displayNumber(trade.tradeDate) }}</td>
-            <td class="trade-number">{{ displayNumber(formatMoney(trade.tradePrice)) }}</td>
-            <td class="trade-number">{{ displayNumber(formatNumber(trade.quantity)) }}</td>
-            <td class="trade-number">{{ displayNumber(formatMoney(trade.ibCommission)) }}</td>
-            <td class="trade-number">{{ displayNumber(formatMoney(trade.proceeds)) }}</td>
-            <td class="trade-number">{{ displayNumber(formatPercent(trade.weight)) }}</td>
-            <td>{{ displayNumber(formatTradeTime(trade.dateTime)) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <div v-else class="empty-trades">{{ t('emptyTrades') }}</div>
+  <section class="trades" :aria-label="t('trades')">
+    <table v-if="trades.length">
+      <thead>
+        <tr>
+          <th v-for="column in ['symbol', 'side', 'date', 'price', 'quantity', 'commission', 'proceeds', 'weight', 'time']"
+            :key="column" scope="col">{{ t(column) }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="(trade, index) in sortedTrades" :key="`${trade.symbol}-${trade.timestamp}-${index}`">
+          <th scope="row">{{ trade.symbol }}</th>
+          <td>
+            <span class="side" :class="trade.direction">
+              {{ ['buy', 'sell'].includes(trade.direction) ? t(trade.direction) : trade.side }}
+            </span>
+          </td>
+          <td>{{ displayNumber(trade.date) }}</td>
+          <td>{{ displayNumber(formatMoney(trade.tradePrice)) }}</td>
+          <td>{{ displayNumber(formatNumber(trade.quantity)) }}</td>
+          <td>{{ displayNumber(formatMoney(trade.ibCommission)) }}</td>
+          <td>{{ displayNumber(formatMoney(trade.proceeds)) }}</td>
+          <td>{{ displayNumber(formatPercent(trade.weight)) }}</td>
+          <td>{{ displayNumber(trade.time) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <p v-else>{{ t('emptyTrades') }}</p>
   </section>
 </template>
+
+<style scoped>
+.trades { overflow-x: auto; border-block: 1px solid var(--line); }
+table { width: 100%; border-collapse: separate; border-spacing: 0; white-space: nowrap; }
+thead tr { color: var(--muted); background: var(--overview-bg); font-size: 12px; }
+tbody tr { background: var(--surface); }
+tbody tr:hover { background: var(--accent-soft); }
+th, td { padding: 13px 16px; text-align: right; }
+th { font-weight: 600; }
+th:first-child { position: sticky; left: 0; background: inherit; max-width: 14em; white-space: normal; overflow-wrap: anywhere; }
+tr > :nth-child(-n+3) { text-align: left; }
+tbody tr + tr > * { border-top: 1px solid var(--line); }
+.side { display: inline-block; min-width: 46px; padding: 4px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; text-align: center; }
+.buy { color: var(--gain); background: var(--gain-soft); }
+.sell { color: var(--loss); background: var(--loss-soft); }
+p { padding: 26px; background: var(--surface); text-align: center; color: var(--muted); }
+@media (max-width: 920px) {
+  table { font-size: 13px; }
+  th, td { padding: 11px 12px; }
+  th:first-child { box-shadow: 1px 0 var(--line); max-width: 9em; min-width: 6em; }
+}
+</style>

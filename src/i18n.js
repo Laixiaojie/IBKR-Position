@@ -12,7 +12,7 @@ const messages = {
   reportSaveFailed: ["最新报表未能保存到浏览器，重新打开后可能无法恢复。本次数据仍可查看。", "Could not save the latest report in this browser. It may not be restored next time; current data remains available."],
   reportStartDate: ["开始日期", "Start date"],
   reportEndDate: ["结束日期", "End date"],
-  reportDateNote: ["最多查询 365 天，结束日期仅限周一至周五，且早于今天。报表未就绪时可选更早日期；保存后手动刷新。", "Select up to 365 days. End date must be Monday–Friday and before today. Use an earlier date if needed. Save, then refresh manually."],
+  reportDateNote: ["最多查询 365 天，结束日期须为今天之前的周一至周五。若报表尚未生成，可选更早的日期。", "Select up to 365 days, ending on a weekday before today. Choose an earlier date if the report isn’t ready."],
   weekendEndDate: ["结束日期不能选择周六或周日，请选择周一至周五。", "End date cannot be Saturday or Sunday. Choose Monday–Friday."],
   previousMonth: ["上个月", "Previous month"], nextMonth: ["下个月", "Next month"], calendarMonth: ["选择月份", "Choose month"],
   calendarYear: ["选择年份", "Choose year"], closeCalendar: ["收起日历", "Close calendar"],
@@ -24,7 +24,7 @@ const messages = {
   GetStatement: ["获取报表失败（GetStatement）", "Report retrieval failed (GetStatement)"],
   parseReport: ["解析报表失败", "Report parsing failed"],
   "IBKR 1003": ["IBKR 1003：报表不可用，请检查该 Query ID 的报表及查询日期是否可用。", "IBKR 1003: Statement unavailable. Check the report and date range for this query ID."],
-  localHistoryNote: ["净值历史仅保存在当前浏览器，最多 60 个日期；清除网站数据后无法恢复。", "Equity history stays in this browser for up to 60 dates. Clearing site data removes it."],
+  localHistoryNote: ["本机浏览器仅保存最近 60 个日期的净值，清除网站数据后无法恢复。", "This browser stores up to 60 dates of equity history. Clearing site data removes it permanently."],
   directNetwork: ["转发请求失败或超时，请检查网络和 Cloudflare 代理。", "Request failed or timed out. Check your network and Cloudflare proxy."],
   directFormat: ["不支持的报表格式，请使用项目配置的竖线（|）分隔文本模板。", "Unsupported report format. Use the project's pipe-delimited (|) text template."],
   directResponse: ["IBKR 未返回有效报表编号，请检查 Token 和 Query ID。", "IBKR did not return a valid reference code. Check your token and query ID."],
@@ -32,7 +32,6 @@ const messages = {
   toCny: ["按当前汇率显示人民币", "Convert to CNY using the current rate"], toUsd: ["显示美元", "Show USD"],
   loadingRate: ["获取汇率中…", "Loading exchange rate…"],
   rateFailed: ["汇率不可用，暂时无法换算人民币，请点击刷新按钮重试。", "Exchange rate unavailable. Use the refresh button to retry before converting to CNY."],
-  rateDate: ["汇率日期", "Rate date"],
   darkMode: ["切换深色模式", "Switch to dark mode"], lightMode: ["切换浅色模式", "Switch to light mode"],
   title: ["慈善日记", "Charity Diary"], subtitle: ["慈善事业，一目了然", "Your Charity, clear as day"],
   account: ["账户设置", "Account settings"], overview: ["资产总览", "Portfolio overview"],
@@ -45,6 +44,7 @@ const messages = {
   dailyProfitNote: ["报表日净值减去此前最近一条已保存净值，包含入金、出金影响。", "Report-date equity minus the latest earlier saved equity, including deposits and withdrawals."],
   cost: ["成本", "Cost"], fxProfit: ["汇率盈亏", "FX P/L"], fxNote: ["按成本汇率估算", "At your cost FX rate"],
   holdings: ["持仓", "Positions"], carousel: ["持仓轮播", "Positions carousel"], slide: ["持仓卡片", "Position card"],
+  previousPosition: ["上一个持仓", "Previous position"], nextPosition: ["下一个持仓", "Next position"],
   cash: ["现金余额", "Cash balance"], shares: ["股", "shares"], allocation: ["持仓占比", "Allocation"],
   pnl: ["未实现盈亏金额", "Unrealized P/L"], pnlPercent: ["未实现盈亏百分比", "Unrealized return"],
   emptyHoldings: ["暂无持仓", "No positions"], trades: ["交易记录", "Trade history"],
@@ -53,16 +53,20 @@ const messages = {
   weight: ["权重", "Weight"], time: ["时间", "Time"], buy: ["买入", "Buy"], sell: ["卖出", "Sell"],
   emptyTrades: ["暂无交易记录", "No trades yet"], back: ["返回持仓", "Back"],
   loginTitle: ["连接你的账户", "Connect your account"],
-  accountNote: ["保存凭据和成本汇率，回到资产卡片后手动刷新。", "Save your credentials and cost FX rate, then refresh your portfolio manually."],
+  accountNote: ["保存 IBKR 凭据和成本汇率后，请手动查询报表。", "Save your IBKR credentials and cost FX rate, then load your report manually."],
   tokenPlaceholder: ["输入访问令牌", "Enter access token"], queryPlaceholder: ["输入查询模板 ID", "Enter query ID"],
-  reveal: ["显示", "Show"], conceal: ["隐藏", "Hide"], costRate: ["成本汇率 · USD/CNY", "Cost FX · USD/CNY"],
+  reveal: ["显示令牌", "Show token"], conceal: ["隐藏令牌", "Hide token"],
   save: ["保存", "Save"], saveFailed: ["保存失败，请允许浏览器使用本地存储。", "Could not save. Please allow local storage in your browser."],
   syncFailed: ["同步失败", "Sync failed"]
 };
 export function t(key) { return messages[key]?.[language.value === "en" ? 1 : 0] ?? key; }
 export function toggleLanguage() {
   language.value = language.value === "zh" ? "en" : "zh";
-  document.documentElement.lang = language.value === "zh" ? "zh-CN" : "en";
+  updateDocument();
   try { localStorage.setItem("totalview.language", language.value); } catch {}
 }
-document.documentElement.lang = initialLanguage === "zh" ? "zh-CN" : "en";
+function updateDocument() {
+  document.documentElement.lang = language.value === "zh" ? "zh-CN" : "en";
+  document.title = `${t("title")} · IBKR`;
+}
+updateDocument();

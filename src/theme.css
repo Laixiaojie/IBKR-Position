@@ -1,126 +1,60 @@
-/* App chrome uses ink/indigo; trading colors are isolated below. */
 :root {
-  --accent: #515d9d;
-  --accent-soft: #e7e7f1;
-  --notice: #58518a;
-  --focus-ring: #6874af40;
-  --topbar-bg: #f5f4f2f5;
-  --avatar-bg: #e0e3f4;
-  --avatar-border: #bfc5e0;
-  --avatar-hover: #d0d6ef;
-  --avatar-ink: #455383;
-  --avatar-detail: #9296c7;
-  --scroll-thumb: #b5b5c5;
-  --scroll-track: #eeedf2;
-  --overview-bg: linear-gradient(145deg, #eeedf8, #e2e4f1);
-  --overview-border: #c9cbdc;
-  --overview-ink: #292b43;
-  --overview-muted: #60647b;
-  --overview-hover: #d7d9ec;
-  --overview-divider: #b8bdd180;
-  --overview-accent: #535d99;
-  --holding-paper: #e7eddf;
-  --holding-gain-surface: radial-gradient(ellipse at 8% 0%, #f3f6e9 0%, transparent 68%), linear-gradient(155deg, #e5eddf 12%, #d5e4cc 58%, #c3d8be 100%);
-  --holding-loss-surface: radial-gradient(ellipse at 8% 0%, #fbf2e9 0%, transparent 68%), linear-gradient(155deg, #f2e5df 12%, #ead5cb 58%, #dfbeb3 100%);
-  --holding-border: #cbd5c3;
-  --holding-ink: #263d32;
-  --holding-muted: #5a6859;
-  --holding-green: #286641;
-  --holding-red: #a4463a;
-  --holding-water: 88, 124, 83;
-  --loss-paper: #f1e3dc;
-  --loss-border: #ddc9be;
-  --loss-water: 156, 98, 79;
-  --neutral-paper: #eeece3;
-  --neutral-border: #d7d4c7;
-  --tick-rgb: 45, 64, 48;
-  --gold-surface: linear-gradient(125deg, #d6b66e 0%, #f2dfaa 29%, #e6cc8a 48%, #f5e5b9 68%, #d8b86d 100%);
-  --gold-border: #ba9950;
-  --gold-ink: #523c18;
-  --gold-muted: #6b5429;
-  --gold-emboss: #fff4d3;
-  --gold-inner-border: rgba(137, 99, 28, .32);
-  --dialog-bg: #f5f4f8;
-  --dialog-ink: #272936;
-  --dialog-muted: #656779;
-  --dialog-line: #d0cfdb;
-  --dialog-accent: #515b97;
-  --input-bg: #fdfcfe;
-  --input-border: #c9c9d7;
-  --button-bg: #465185;
-  --button-ink: #fafaff;
-  --button-hover: #384372;
+  --body-font: "Avenir Next", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --title-font: Georgia, "Songti SC", "STSong", "SimSun", serif;
+  --data-font: "Bahnschrift", "DIN Alternate", "Avenir Next", "Segoe UI", sans-serif;
+  --bg: #f5f7f5;
+  --panel: #fffefa;
+  --surface: #fff;
+  --text: #1b302d;
+  --muted: #5d6e6b;
+  --line: #dbe3df;
+  --input-border: #ccd7d3;
+  --input-icon: #708580;
+  --accent: #116959;
+  --accent-soft: #e6f1ec;
+  --button-bg: #115d50;
+  --button-ink: #fff;
+  --button-hover: #09483e;
+  --notice: #a23c2c;
+  --gain: #147051;
+  --loss: #b04230;
+  --gain-soft: #dcf1e8;
+  --loss-soft: #fbe8e0;
+  --overview-bg: #e8f1ef;
+  --overview-muted: #4d6863;
+  --holding-gain-surface: linear-gradient(140deg, #e5f6eb, #cce7d9);
+  --holding-loss-surface: linear-gradient(140deg, #fff0e8, #f6d9d1);
+  --gold-surface: linear-gradient(126deg, #ecce91, #fbebbe 32%, #f5dfab 55%, #fbebc4 70%, #eacf91);
+  --gold-ink: #60441d;
+  --landscape-tint: transparent;
+  --shadow: 0 22px 64px #1a383929, 0 3px 12px #122b2912;
 }
 
 :root[data-theme="dark"] {
-  --accent: #bdc7ff;
-  --accent-soft: #373c55;
-  --notice: #c6bfec;
-  --focus-ring: #a0aff450;
-  --topbar-bg: #191a20f5;
-  --avatar-bg: #333c5c;
-  --avatar-border: #59658d;
-  --avatar-hover: #434e73;
-  --avatar-ink: #c1cdf9;
-  --avatar-detail: #8b9ad6;
-  --scroll-thumb: #60647e;
-  --scroll-track: #262833;
-  --bg: #191a20;
-  --panel: #24252e;
-  --panel-2: #2e303d;
-  --text: #eeedf4;
-  --muted: #afb1c3;
-  --line: #3e4051;
-  --green: #93c9a4;
-  --red: #e7a397;
-  --overview-bg: linear-gradient(145deg, #34374e, #282c40);
-  --overview-border: #4c526c;
-  --overview-ink: #f0eff9;
-  --overview-muted: #b9bfd7;
-  --overview-hover: #424966;
-  --overview-divider: #8a94b455;
-  --overview-accent: #bec8fa;
-  --holding-paper: #293b32;
-  --holding-gain-surface: radial-gradient(ellipse at 8% 0%, #40574a 0%, transparent 68%), linear-gradient(155deg, #30463a 12%, #293f33 58%, #203329 100%);
-  --holding-loss-surface: radial-gradient(ellipse at 8% 0%, #604a43 0%, transparent 68%), linear-gradient(155deg, #4d3935 12%, #432f2c 58%, #342724 100%);
-  --holding-border: #465c4a;
-  --holding-ink: #e8ecdf;
-  --holding-muted: #b5c2b4;
-  --holding-green: #a0d4ad;
-  --holding-red: #efb0a2;
-  --holding-water: 149, 180, 145;
-  --loss-paper: #40312f;
-  --loss-border: #654c43;
-  --loss-water: 189, 145, 128;
-  --neutral-paper: #353a35;
-  --neutral-border: #535b4f;
-  --tick-rgb: 220, 228, 207;
-  --gold-surface: linear-gradient(125deg, #51432c, #716039 29%, #5d4d2e 48%, #78673e 68%, #51432c);
-  --gold-border: #9d8550;
-  --gold-ink: #fff0c8;
-  --gold-muted: #e1d1a7;
-  --gold-emboss: #312912;
-  --gold-inner-border: #d9b96950;
-  --dialog-bg: #252631;
-  --dialog-ink: #eeedf4;
-  --dialog-muted: #b6b8cb;
-  --dialog-line: #4c5066;
-  --dialog-accent: #bbc5fa;
-  --input-bg: #1d1f29;
-  --input-border: #565b73;
-  --button-bg: #b5bff0;
-  --button-ink: #242b48;
-  --button-hover: #cbd2fa;
+  --bg: #121b1d;
+  --panel: #1e292c;
+  --surface: #182224;
+  --text: #edf5f2;
+  --muted: #adbfbb;
+  --line: #354748;
+  --input-border: #485e5e;
+  --input-icon: #a0b5b1;
+  --accent: #8bdcc9;
+  --accent-soft: #2b4342;
+  --button-bg: #89ddc6;
+  --button-ink: #0c3029;
+  --button-hover: #a3e9d7;
+  --notice: #ffac9b;
+  --gain: #9be6c1;
+  --loss: #ffae9d;
+  --gain-soft: #224439;
+  --loss-soft: #503731;
+  --overview-bg: #1a3031;
+  --overview-muted: #aec9c5;
+  --holding-gain-surface: linear-gradient(140deg, #294a40, #1b372e);
+  --holding-loss-surface: linear-gradient(140deg, #543935, #392829);
+  --gold-surface: linear-gradient(126deg, #51432c, #74613a 32%, #594a2d 55%, #75673f 70%, #51432c);
+  --gold-ink: #ffedc9;
+  --landscape-tint: #0c2439aa;
+  --shadow: 0 20px 64px #00141259;
 }
-
-.theme-button { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--accent); cursor: pointer; }
-.theme-button svg { width: 19px; height: 19px; }
-.theme-button:hover { background: var(--accent-soft); }
-.header-actions { gap: 2px; }
-.title { min-width: 0; }
-@media (max-width: 390px) {
-  .title h1 { font-size: 22px; }
-  .title p { font-size: 10px; max-width: 165px; line-height: 1.4; }
-}
-[data-theme="dark"] .trade-side.buy { color: #b4dfbd; background: #334e3a; }
-[data-theme="dark"] .trade-side.sell { color: #f1baad; background: #543d36; }

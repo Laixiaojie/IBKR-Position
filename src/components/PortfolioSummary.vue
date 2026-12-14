@@ -1,164 +1,133 @@
 <script setup>
-import { t } from "../i18n.js";
 import { computed } from "vue";
 import EquityTrend from "./EquityTrend.vue";
-import { equityChange, portfolioEquity } from "../equityHistory.js";
-import { formatNumber } from "../format.js";
+import { t } from "../i18n.js";
+import { CalendarDays, DollarSign, Eye, EyeOff, JapaneseYen, LoaderCircle, RefreshCw } from "../icons.js";
+import { equityChange, portfolioEquity, reportDay } from "../equityHistory.js";
+import { formatNumber, numeric, signed } from "../format.js";
 import { useCurrency } from "../useCurrency.js";
-const { currency, formatMoney } = useCurrency();
 import { usePrivacy } from "../usePrivacy.js";
-const { numbersHidden, displayNumber } = usePrivacy();
 
 const props = defineProps({
-  rateBusy: Boolean,
-  toDate: String,
-  holdings: Array,
-  cashBalances: Array,
-  history: { type: Array, default: () => [] },
+  report: { type: Object, required: true },
+  history: Array,
   fxRate: Number,
   costFxRate: [Number, String],
-  canRefresh: Boolean,
-  busy: Boolean,
-  ready: { type: Boolean, default: true }
+  rateBusy: Boolean,
+  busy: Boolean
 });
 defineEmits(["refresh", "currency-toggle"]);
-const reportDate = computed(() => {
-  const date = String(props.toDate || "");
-  return /^\d{8}$/.test(date) ? `${date.slice(0, 4)}.${date.slice(4, 6)}.${date.slice(6, 8)}` : "—";
-});
-
-const portfolioValue = computed(() => portfolioEquity(props));
-const dailyChange = computed(() => props.ready ? equityChange(props.history, props) : null);
-const dailyChangeLabel = computed(() => {
-  if (!dailyChange.value) return "—";
-  const formatted = formatMoney(dailyChange.value.amount);
-  return formatted === "—" ? formatted : (dailyChange.value.amount >= 0 ? "+" : "") + formatted;
-});
-const costRate = computed(() => Number(props.costFxRate) > 0 && Number.isFinite(Number(props.costFxRate))
-  ? Number(props.costFxRate) : null);
-const equityLabel = computed(() => props.ready
-  ? formatMoney(portfolioValue.value).replace(/([$¥])/, "$1\u202f")
-  : "—"
-);
-const cnyProfit = computed(() =>
-  props.fxRate && costRate.value !== null ? portfolioValue.value * (props.fxRate - costRate.value) : 0
-);
+const { currency, formatMoney } = useCurrency();
+const { numbersHidden, displayNumber } = usePrivacy();
+const currencyTitle = computed(() => t(props.rateBusy ? "loadingRate" : currency.value === "USD" ? "toCny" : "toUsd"));
+const privacyTitle = computed(() => t(numbersHidden.value ? "show" : "hide"));
+const refreshTitle = computed(() => t(props.busy ? "syncing" : "refresh"));
+const reportDate = computed(() => reportDay(props.report.toDate).replaceAll("-", "."));
+const equity = computed(() => portfolioEquity(props.report));
+const dailyChange = computed(() => equityChange(props.history, props.report));
+const costRate = computed(() => numeric(props.costFxRate));
 const fxProfit = computed(() => {
-  if (!props.ready || costRate.value === null || !Number.isFinite(props.fxRate) || props.fxRate <= 0) return null;
-  return currency.value === "CNY" ? cnyProfit.value : cnyProfit.value / props.fxRate;
+  if (!props.fxRate || costRate.value <= 0) return null;
+  const cnyProfit = equity.value * (props.fxRate - costRate.value);
+  return currency.value === "CNY" ? cnyProfit : cnyProfit / props.fxRate;
 });
 </script>
 
 <template>
-  <section class="portfolio-overview" :aria-label="t('overview')">
-    <header class="overview-header">
-      <div class="report-date"><span>{{ t('asOf') }}</span> <span>{{ displayNumber(reportDate) }}</span></div>
-      <div class="overview-actions">
-        <button type="button" class="overview-button currency-switch" :disabled="rateBusy || busy" :aria-busy="rateBusy"
-          :aria-label="rateBusy ? t('loadingRate') : t(currency === 'USD' ? 'toCny' : 'toUsd')"
-          :title="rateBusy ? t('loadingRate') : t(currency === 'USD' ? 'toCny' : 'toUsd')" @click="$emit('currency-toggle')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{ spinning: rateBusy }">
-            <path v-if="rateBusy" d="M20 12a8 8 0 1 1-8-8" />
-            <path v-else-if="currency === 'USD'" d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            <path v-else d="m5 3 7 9 7-9M12 12v10M6 12h12M6 17h12" />
-          </svg>
+  <section class="overview" :aria-label="t('overview')">
+    <header>
+      <div class="report-date"><CalendarDays aria-hidden="true" />{{ t('asOf') }} {{ displayNumber(reportDate) }}</div>
+      <div class="actions">
+        <button type="button" class="icon-button" :disabled="busy" :aria-busy="rateBusy"
+          :aria-label="currencyTitle" :title="currencyTitle" @click="$emit('currency-toggle')">
+          <LoaderCircle v-if="rateBusy" class="spinning" aria-hidden="true" />
+          <DollarSign v-else-if="currency === 'USD'" aria-hidden="true" /><JapaneseYen v-else aria-hidden="true" />
         </button>
-        <button type="button" class="overview-button privacy-button" :aria-pressed="numbersHidden"
-          :aria-label="numbersHidden ? t('show') : t('hide')" :title="numbersHidden ? t('show') : t('hide')"
-          @click="numbersHidden = !numbersHidden">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-            <circle cx="12" cy="12" r="3" />
-            <path v-if="numbersHidden" d="m3 3 18 18" />
-          </svg>
+        <button type="button" class="icon-button" :aria-pressed="numbersHidden" :aria-label="privacyTitle"
+          :title="privacyTitle" @click="numbersHidden = !numbersHidden">
+          <EyeOff v-if="numbersHidden" aria-hidden="true" /><Eye v-else aria-hidden="true" />
         </button>
-        <button v-if="canRefresh" type="button" class="overview-button refresh-button" :disabled="busy || rateBusy" :aria-busy="busy"
-          :aria-label="busy ? t('syncing') : t('refresh')" :title="busy ? t('syncing') : t('refresh')" @click="$emit('refresh')">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{ spinning: busy }">
-            <path d="M20 5v5h-5M20 10a8 8 0 1 0-.8 6" />
-          </svg>
+        <button type="button" class="icon-button" :disabled="busy" :aria-busy="busy"
+          :aria-label="refreshTitle" :title="refreshTitle" @click="$emit('refresh')">
+          <RefreshCw :class="{ spinning: busy }" aria-hidden="true" />
         </button>
       </div>
     </header>
-    <div class="equity-block">
-      <h2>{{ t('equity') }}
-        <span>{{ currency }}</span>
-      </h2>
-      <div class="equity-stage">
-        <EquityTrend :history="history" />
-        <div class="equity-value">{{ displayNumber(equityLabel) }}</div>
+    <div class="overview-body">
+      <div class="equity">
+        <h2>{{ t('equity') }} <span>{{ currency }}</span></h2>
+        <strong>{{ displayNumber(formatMoney(equity).replace(/([$¥])/, '$1\u202f')) }}</strong>
       </div>
-    </div>
-    <dl class="overview-fx">
-      <div class="daily-profit">
-        <dt :title="t('dailyProfitNote')">{{ t('dailyProfit') }}</dt>
-        <dd>{{ displayNumber(dailyChangeLabel) }}</dd>
-        <div class="fx-cost">
-          <template v-if="dailyChange">{{ t('comparedWith') }} {{ displayNumber(dailyChange.previousDate.replaceAll('-', '.')) }}</template>
-          <template v-else>{{ t('noPreviousEquity') }}</template>
+      <EquityTrend :history="history" />
+      <dl>
+        <div>
+          <dt :title="t('dailyProfitNote')">{{ t('dailyProfit') }}</dt>
+          <dd>{{ displayNumber(signed(dailyChange?.amount, formatMoney)) }}</dd>
+          <dd v-if="dailyChange">{{ t('comparedWith') }} {{ displayNumber(dailyChange.previousDate.replaceAll('-', '.')) }}</dd>
+          <dd v-else>{{ t('noPreviousEquity') }}</dd>
         </div>
-      </div>
-      <div class="fx-rate">
-        <dt>{{ t('costFx') }}</dt>
-        <dd>{{ displayNumber(costRate !== null ? formatNumber(costRate, 4) : '—') }}</dd>
-        <div class="fx-cost">USD / CNY</div>
-      </div>
-      <div class="fx-profit">
-        <dt>{{ t('fxProfit') }} <span>{{ currency }}</span></dt>
-        <dd>{{ displayNumber(fxProfit !== null ? (fxProfit >= 0 ? '+' : '') + formatNumber(fxProfit, 2) : '—') }}</dd>
-        <div class="fx-cost">{{ t('fxNote') }}</div>
-      </div>
-    </dl>
+        <div>
+          <dt>{{ t('costFx') }}</dt>
+          <dd>{{ displayNumber(costRate > 0 ? formatNumber(costRate) : '—') }}</dd>
+          <dd>USD / CNY</dd>
+        </div>
+        <div>
+          <dt>{{ t('fxProfit') }} <span>{{ currency }}</span></dt>
+          <dd>{{ displayNumber(signed(fxProfit, value => formatNumber(value, 2))) }}</dd>
+          <dd>{{ t('fxNote') }}</dd>
+        </div>
+      </dl>
+    </div>
   </section>
 </template>
 
 <style scoped>
-.portfolio-overview {
-  padding: 16px 20px 20px;
-  border: 1px solid var(--overview-border);
-  border-radius: 16px;
+.overview {
   background: var(--overview-bg);
-  color: var(--overview-ink);
-  font-variant-numeric: tabular-nums;
-  container-type: inline-size;
+  border-image: linear-gradient(var(--overview-bg) 0 0) fill 0 / / 0 100vw;
+  padding: 14px 0 28px;
 }
-.overview-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
-.report-date { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; letter-spacing: .035em; }
-.report-date > span:first-child { color: var(--overview-muted); }
-.overview-actions { display: flex; gap: 0; flex-shrink: 0; }
-.overview-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--overview-muted); cursor: pointer; }
-.overview-button:enabled:hover { background: var(--overview-hover); color: var(--overview-ink); }
-.overview-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.overview-button:disabled { opacity: .5; cursor: wait; }
-.overview-button svg { width: 19px; height: 19px; }
-.equity-block { padding: 16px 0 18px; }
-.equity-stage { position: relative; }
-.overview-button { touch-action: manipulation; transition: background-color 150ms ease, color 150ms ease; }
-.overview-button:enabled:active { background: var(--overview-divider); }
-.equity-block h2 { display: flex; align-items: baseline; gap: 9px; margin: 0 0 10px; font-size: 13px; font-weight: 500; color: var(--overview-muted); }
-.equity-block h2 span { color: var(--overview-accent); font-size: 10px; letter-spacing: .08em; }
-.equity-value {
-  position: absolute;
-  inset: 8px 0 auto;
-  z-index: 1;
-  pointer-events: none;
-  font-family: "Bahnschrift", "DIN Alternate", "Avenir Next", sans-serif;
-  font-size: clamp(27px, 11.7cqi, 43px);
-  font-weight: 600;
-  font-variant-numeric: lining-nums tabular-nums;
-  line-height: 1.15;
-  letter-spacing: -.035em;
-  overflow-wrap: anywhere;
+header, .report-date, .actions { display: flex; align-items: center; }
+header { justify-content: space-between; margin: 0 -12px 14px 0; }
+.report-date { gap: 8px; font-size: 13px; color: var(--overview-muted); }
+.report-date .lucide { width: 16px; }
+.icon-button { color: var(--accent); }
+.icon-button:enabled:hover { background: color-mix(in srgb, var(--surface) 52%, transparent); }
+.overview-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 6%;
+  row-gap: 24px;
 }
-.overview-fx { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .85fr) minmax(0, 1.2fr); gap: 12px; margin: 0; }
-.overview-fx > div { min-width: 0; }
-.overview-fx dt { color: var(--overview-muted); font-size: 11px; margin-bottom: 8px; }
-.overview-fx dt span { margin-left: 4px; font-size: 9px; color: var(--overview-muted); }
-.overview-fx dd { margin: 0; font-size: clamp(13px, 4.6cqi, 18px); font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.fx-profit { text-align: right; }
-.fx-rate { text-align: center; }
-.fx-cost { margin-top: 7px; font-size: 10px; line-height: 1.5; color: var(--overview-muted); }
-.spinning { animation: refresh-spin 1s linear infinite; }
-@keyframes refresh-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spinning { animation: none; } .overview-button, .currency-switch { transition: none; } }
+.equity { container-type: inline-size; }
+h2 { font-size: 15px; font-weight: 500; color: var(--overview-muted); }
+span { margin-left: 4px; font-size: 12px; color: var(--accent); }
+strong { display: block; font: 600 46px/1.2 var(--data-font); margin-top: 6px; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: 1.25fr .9fr 1.25fr; gap: 12px; }
+dl > div { min-width: 0; }
+dt, dd:last-child { font-size: 13px; color: var(--overview-muted); }
+dd:nth-child(2) { font: 600 19px/1.25 var(--data-font); margin: 5px 0 4px; overflow-wrap: anywhere; }
+dd:last-child, dt span { font-size: 12px; }
+@container (max-width: 425px) { strong { font-size: 36px; } }
+@container (max-width: 310px) { strong { font-size: 30px; } }
+@media (min-width: 921px) and (max-height: 800px) {
+  .overview { padding-block: 7px 19px; }
+  header { margin-bottom: 6px; }
+  .overview-body { row-gap: 14px; }
+}
+@media (max-width: 920px) {
+  .overview { padding: 9px 0 20px; }
+  header { margin-bottom: 8px; }
+  .overview-body { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+  dl > div:last-child { text-align: right; }
+  dl > div:nth-child(2) { text-align: center; }
+}
+@media (max-width: 520px) {
+  .report-date { gap: 5px; font-size: 12px; }
+  dl { gap: 6px; }
+  dt { font-size: 12px; }
+  dd:nth-child(2) { font-size: 16px; }
+  dd:last-child, dt span { font-size: 11px; }
+  dt span { margin: 0; }
+}
 </style>

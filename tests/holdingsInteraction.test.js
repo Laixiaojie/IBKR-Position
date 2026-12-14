@@ -19,7 +19,7 @@ finally { globalThis.document = previousDocument; }
 
 function mount({ reducedMotion = false } = {}) {
   const metrics = { layoutReads: 0, scrollReads: 0, writes: 0 };
-  let cardWidth = 100;
+  let cardWidth = 100, slots = 2.5;
   class Element {
     constructor(tag) {
       Object.assign(this, { tag, childNodes: [], props: {}, parent: null, scroll: 0, captures: new Set() });
@@ -27,7 +27,7 @@ function mount({ reducedMotion = false } = {}) {
     }
     get children() { return this.childNodes.filter(node => !node.tag.startsWith('#')); }
     get firstElementChild() { return this.children[0]; }
-    get clientWidth() { metrics.layoutReads++; return cardWidth * 2.5 + 24; }
+    get clientWidth() { metrics.layoutReads++; return cardWidth * slots + 24; }
     get scrollWidth() { metrics.layoutReads++; return this.children.length * (cardWidth + 12) - 12; }
     get scrollLeft() { metrics.scrollReads++; return this.scroll; }
     set scrollLeft(value) { metrics.writes++; this.scroll = Math.max(0, Math.min(value, this.children.length * (cardWidth + 12) - 12 - (cardWidth * 2.5 + 24))); }
@@ -119,7 +119,7 @@ function mount({ reducedMotion = false } = {}) {
       if (type === 'touchstart') track.props.onTouchstartPassive({ type, ...fields });
       else send(type, fields);
     },
-    resize(width) { cardWidth = width; resizeObserver.fn(); },
+    resize(width, capacity = slots) { cardWidth = width; slots = capacity; resizeObserver.fn(); },
     blur() { send('blur'); },
     hide() { doc.hidden = true; send('visibilitychange', {}, doc); },
     cleanup() { app.unmount(); Object.assign(globalThis, saved); }
@@ -275,5 +275,38 @@ test('reduced motion disables autoplay but still permits manual dragging', () =>
     ui.step(); ui.step(); assert.equal(ui.track.scroll, 0);
     ui.down(); ui.move(75); ui.step(); ui.up(); ui.step(); ui.step();
     assert.equal(ui.track.scroll, 25);
+  } finally { ui.cleanup(); }
+});
+
+test('a wider layout shows each position once, then resumes looping on narrow screens', async () => {
+  const ui = mount();
+  try {
+    ui.resize(150, 5);
+    await nextTick(); ui.step();
+    assert.equal(ui.track.children.length, 3);
+    assert.equal(ui.track.scroll, 0);
+    assert.equal(ui.frames.size, 0, 'a static portfolio should not schedule animation frames');
+    ui.resize(100, 2.5);
+    await nextTick(); ui.step();
+    assert.equal(ui.track.children.length, 6);
+    ui.step();
+    assert.ok(ui.track.scroll > 0);
+  } finally { ui.cleanup(); }
+});
+
+test('zero FIFO profit wins over cost fallback and missing cost is not treated as zero', async () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    ui.state.holdings = [
+      { symbol: 'LOSS', positionValue: 350, costBasisMoney: '400', fifoPnlUnrealized: '' },
+      { symbol: 'FLAT', positionValue: 500, costBasisMoney: 450, fifoPnlUnrealized: 0 },
+      { symbol: 'MISSING', positionValue: 100, costBasisMoney: null }
+    ];
+    await nextTick();
+    const values = card => card.children.find(node => node.props.class === 'holding-totals').children.map(node => node.text);
+    const [flat, loss, missing] = ui.track.children;
+    assert.deepEqual(values(flat), ['+0.0%', '+$0.00']);
+    assert.deepEqual(values(loss), ['-12.5%', '-$50.00']);
+    assert.deepEqual(values(missing), ['—', '—']);
   } finally { ui.cleanup(); }
 });

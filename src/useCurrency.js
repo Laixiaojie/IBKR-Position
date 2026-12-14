@@ -1,15 +1,18 @@
 import { inject, ref } from "vue";
+import { numeric } from "./format.js";
+
+const formatters = Object.fromEntries(["USD", "CNY"].map(currency => [currency,
+  new Intl.NumberFormat("en-US", { style: "currency", currency, currencyDisplay: "narrowSymbol" })
+]));
 
 export function useCurrency() {
   const currency = inject("displayCurrency", ref("USD"));
   const rate = inject("displayFxRate", ref(null));
   function formatMoney(value) {
-    if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) return "—";
-    const multiplier = currency.value === "CNY" ? Number(rate.value) : 1;
-    if (!Number.isFinite(multiplier) || multiplier <= 0) return "—";
-    return new Intl.NumberFormat("en-US", {
-      style: "currency", currency: currency.value, currencyDisplay: "narrowSymbol"
-    }).format(Number(value) * multiplier);
+    const amount = numeric(value);
+    const multiplier = currency.value === "CNY" ? rate.value : 1;
+    if (amount === null || !multiplier) return "—";
+    return formatters[currency.value].format(amount * multiplier);
   }
   return { currency, formatMoney };
 }

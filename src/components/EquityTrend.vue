@@ -22,6 +22,7 @@ const points = computed(() => {
 const line = computed(() => points.value.map((point, i) => `${i ? 'L' : 'M'}${point.x},${point.y}`).join(' '));
 const area = computed(() => points.value.length > 1 ? `${line.value} L${points.value.at(-1).x},110 L${points.value[0].x},110 Z` : '');
 const active = computed(() => selected.value === null ? null : points.value[selected.value]);
+const marker = computed(() => active.value ?? points.value.at(-1));
 function select(event) {
   const rect = event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - rect.left) / rect.width * 360;
@@ -34,7 +35,8 @@ function step(direction) {
 
 <template>
   <div class="equity-trend">
-    <div v-if="active || history.length === 1" class="trend-caption">
+    <div class="trend-caption">
+      <h3>{{ t('equityTrend') }}</h3>
       <span v-if="active">{{ displayNumber(active.date.slice(5).replace('-', '.')) }} · {{ displayNumber(formatMoney(active.value)) }}</span>
       <span v-else-if="history.length === 1">{{ t('trendFirstPoint') }}</span>
     </div>
@@ -44,18 +46,22 @@ function step(direction) {
       @focus="selected = points.length - 1" @blur="selected = null">
       <svg viewBox="0 0 360 110" preserveAspectRatio="none" aria-hidden="true"
         @pointermove="select" @pointerdown="select" @pointerleave="selected = null">
+        <defs>
+          <linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="currentColor" stop-opacity=".2" />
+            <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <path d="M0 10 H360 M0 55 H360 M0 100 H360" class="trend-guide grid-lines" />
         <path v-if="area" :d="area" class="trend-area" />
         <path v-if="points.length > 1" :d="line" class="trend-line" />
-        <circle :cx="points.at(-1).x" :cy="points.at(-1).y" r="2.5" class="trend-end" />
-        <template v-if="active">
-          <path :d="`M${active.x},2 V108`" class="trend-guide" />
-          <circle :cx="active.x" :cy="active.y" r="3" class="trend-active" />
-        </template>
+        <path v-if="active" :d="`M${active.x},2 V108`" class="trend-guide" />
       </svg>
+      <span class="trend-dot" :style="{ left: `${marker.x / 360 * 100}%`, top: `${marker.y / 110 * 100}%` }"></span>
       <span class="trend-sr" aria-live="polite">{{ active && !numbersHidden ? `${active.date}: ${formatMoney(active.value)}` : '' }}</span>
     </div>
     <div v-else class="trend-empty">{{ t('trendEmpty') }}</div>
-    <div v-if="history.length" class="trend-dates" aria-hidden="true">
+    <div v-if="history.length" class="trend-dates" :class="{ single: history.length === 1 }" aria-hidden="true">
       <span>{{ displayNumber(history[0].date.slice(5).replace('-', '.')) }}</span>
       <span v-if="history.length > 1">{{ displayNumber(history.at(-1).date.slice(5).replace('-', '.')) }}</span>
     </div>
@@ -63,18 +69,23 @@ function step(direction) {
 </template>
 
 <style scoped>
-.equity-trend { position: relative; color: var(--overview-accent); }
-.trend-caption, .trend-dates { display: flex; justify-content: space-between; gap: 8px; color: var(--overview-muted); font-size: 10px; line-height: 1.4; font-variant-numeric: tabular-nums; }
-.trend-caption { position: absolute; right: 0; bottom: 22px; z-index: 1; pointer-events: none; }
-.trend-plot { position: relative; border-radius: 4px; }
-.trend-plot:focus-visible { outline: 1px solid var(--overview-accent); outline-offset: 3px; }
-svg { display: block; width: 100%; height: 110px; touch-action: pan-y; }
-.trend-area { fill: currentColor; opacity: .045; }
-.trend-line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; opacity: .28; vector-effect: non-scaling-stroke; }
-.trend-end { fill: currentColor; opacity: .4; }
-.trend-guide { stroke: currentColor; stroke-width: 1; stroke-dasharray: 2 3; opacity: .22; }
-.trend-active { fill: var(--overview-ink); }
-.trend-dates { font-size: 9px; margin-top: 3px; }
-.trend-empty { height: 126px; display: grid; align-items: end; padding-bottom: 10px; color: var(--overview-muted); font-size: 11px; }
+.equity-trend { grid-column: 2; grid-row: 1 / 3; color: var(--accent); display: flex; flex-direction: column; gap: 6px; }
+.trend-caption, .trend-dates { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--overview-muted); font-size: 12px; }
+.trend-dates.single { justify-content: center; }
+h3 { font-size: 14px; font-weight: 500; }
+.trend-plot { position: relative; flex: 1; min-height: 110px; border-radius: 4px; }
+svg { position: absolute; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
+.trend-area { fill: url(#trend-fill); }
+.trend-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.trend-dot { position: absolute; width: 10px; height: 10px; background: currentColor; border: 2px solid var(--overview-bg); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.trend-guide { stroke: currentColor; stroke-dasharray: 3 4; opacity: .5; vector-effect: non-scaling-stroke; }
+.grid-lines { opacity: .16; }
+.trend-empty { flex: 1; display: grid; place-items: center; color: var(--overview-muted); font-size: 13px; min-height: 60px; }
+@media (max-width: 920px) {
+  .equity-trend { grid-column: 1; grid-row: auto; }
+  .trend-plot { min-height: 85px; }
+  .trend-caption, .trend-dates { font-size: 11px; }
+  h3 { font-size: 12px; }
+}
 .trend-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>

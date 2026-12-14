@@ -1,200 +1,153 @@
 <script setup>
+import { computed, onMounted, ref } from "vue";
 import { t, language, toggleLanguage } from "../i18n.js";
-import { computed, onMounted, onUnmounted, ref } from "vue";
 import { flexDateRange } from "../flexClient.js";
+import { reportDay } from "../equityHistory.js";
+import { ArrowRight, ArrowRightLeft, Eye, EyeOff, Globe, Hash, Info, KeyRound, LockKeyhole, X } from "../icons.js";
 import DateRangePicker from "./DateRangePicker.vue";
 
-const props = defineProps({
-  saved: Object,
-  costRate: [String, Number],
-  editing: Boolean,
-  busy: Boolean,
-  error: String
-});
-const emit = defineEmits(["submit", "cancel", "skip"]);
-const token = ref(props.saved.token);
-const queryId = ref(props.saved.queryId);
-const maxEndDate = flexDateRange().toDate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
-const toDate = ref(props.saved.toDate || maxEndDate);
+const props = defineProps({ saved: Object, costRate: [String, Number], editing: Boolean, error: String });
+const emit = defineEmits(["submit", "close"]);
+const dialog = ref(null);
+const visible = ref(false);
+const rate = ref(props.costRate);
+const defaults = flexDateRange();
+const maxEndDate = reportDay(defaults.toDate);
+const toDate = props.saved.toDate || maxEndDate;
 function initialStart() {
   if (props.saved.fromDate) return props.saved.fromDate;
-  let range;
-  try { range = flexDateRange(new Date(), toDate.value); }
-  catch { range = flexDateRange(); }
-  return range.fromDate.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+  try { return reportDay(flexDateRange(new Date(), toDate).fromDate); }
+  catch { return reportDay(defaults.fromDate); }
 }
-const fromDate = ref(initialStart());
+const form = ref({ ...props.saved, fromDate: initialStart(), toDate });
 const dateError = computed(() => {
-  if (!fromDate.value || !toDate.value) return t("invalidDateRange");
-  try { flexDateRange(new Date(), toDate.value, fromDate.value); return ""; }
+  try { flexDateRange(new Date(), form.value.toDate, form.value.fromDate); return ""; }
   catch (cause) { return t(cause.code); }
 });
-const rate = ref(props.costRate);
-const visible = ref(props.editing);
-const dialog = ref(null);
-const previousOverflow = document.body.style.overflow;
-
-onMounted(() => {
-  dialog.value.showModal();
-  document.body.style.overflow = "hidden";
-});
-onUnmounted(() => {
-  document.body.style.overflow = previousOverflow;
-});
-
-function dismiss() {
-  if (!props.busy) emit(props.editing ? "cancel" : "skip");
-}
-
-function submit() {
-  if (!props.busy && token.value && queryId.value && !dateError.value) {
-    emit("submit", { token: token.value, queryId: queryId.value, fromDate: fromDate.value, toDate: toDate.value }, rate.value);
-  }
-}
+const canSave = computed(() => form.value.token && form.value.queryId && !dateError.value);
+const tokenAction = computed(() => t(visible.value ? "conceal" : "reveal"));
+onMounted(() => dialog.value.showModal());
 </script>
 
 <template>
-  <dialog ref="dialog" class="access-page" aria-labelledby="access-title" @cancel.prevent="dismiss">
-    <section class="access-sheet" aria-labelledby="access-title">
-      <header class="access-brand">
-        <span>{{ t('title') }}</span>
-        <button type="button" class="close-button" :disabled="busy" :aria-label="t('close')" :title="t('close')" @click="dismiss">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-            <path d="m6 6 12 12M6 18 18 6" />
-          </svg>
-        </button>
-      </header>
-      <h1 id="access-title">{{ editing ? t('account') : t('loginTitle') }}</h1>
-      <p class="access-note">{{ t('accountNote') }}</p>
-      <button type="button" class="dialog-language" @click="toggleLanguage">{{ language === 'zh' ? 'English' : '中文' }}</button>
-      <form @submit.prevent="submit">
+  <dialog ref="dialog" class="access-page" aria-labelledby="access-title" @cancel.prevent="emit('close')">
+    <header class="access-brand">
+      <span class="wordmark">{{ t('title') }}</span>
+      <button type="button" class="icon-button dialog-language" @click="toggleLanguage">
+        <Globe aria-hidden="true" />{{ language === 'zh' ? 'English' : '中文' }}
+      </button>
+      <button type="button" class="icon-button close-button" :aria-label="t('close')" :title="t('close')" @click="emit('close')">
+        <X aria-hidden="true" />
+      </button>
+    </header>
+    <h1 id="access-title" tabindex="-1" autofocus>{{ t(editing ? 'account' : 'loginTitle') }}</h1>
+    <p class="access-note">{{ t('accountNote') }}</p>
+    <form @submit.prevent="canSave && emit('submit', form, rate)">
+      <div>
+        <label class="form-label" for="flex-token">Flex Token</label>
         <div class="field">
-          <label for="flex-token">Flex Token</label>
-          <div class="token-input">
-            <input id="flex-token" v-model.trim="token" :type="visible ? 'text' : 'password'"
-              :disabled="busy" required autocomplete="off" spellcheck="false" :placeholder="t('tokenPlaceholder')">
-            <button type="button" :aria-pressed="visible" @click="visible = !visible">{{ visible ? t('conceal') : t('reveal') }}</button>
-          </div>
+          <KeyRound aria-hidden="true" />
+          <input id="flex-token" v-model.trim="form.token" class="form-input" :type="visible ? 'text' : 'password'"
+            required autocomplete="off" spellcheck="false" :placeholder="t('tokenPlaceholder')">
+          <button type="button" class="icon-button" :aria-pressed="visible" :aria-label="tokenAction" :title="tokenAction" @click="visible = !visible">
+            <EyeOff v-if="visible" aria-hidden="true" /><Eye v-else aria-hidden="true" />
+          </button>
         </div>
+      </div>
+      <div>
+        <label class="form-label" for="flex-query">Query ID</label>
         <div class="field">
-          <label for="flex-query">Query ID</label>
-          <input id="flex-query" v-model.trim="queryId" :disabled="busy" required inputmode="numeric"
+          <Hash aria-hidden="true" />
+          <input id="flex-query" v-model.trim="form.queryId" class="form-input" required inputmode="numeric"
             autocomplete="off" :placeholder="t('queryPlaceholder')">
         </div>
-        <div class="date-range">
-          <DateRangePicker v-model:from="fromDate" v-model:to="toDate" :max="maxEndDate"
-            :disabled="busy" :invalid="Boolean(dateError)" describedby="report-date-note report-date-error" />
-          <p id="report-date-note" class="field-note">{{ t('reportDateNote') }}</p>
-          <p v-if="dateError" id="report-date-error" class="access-error" role="alert">{{ dateError }}</p>
-        </div>
+      </div>
+      <div>
+        <DateRangePicker v-model:from="form.fromDate" v-model:to="form.toDate" :max="maxEndDate"
+          :invalid="Boolean(dateError)" :describedby="dateError ? 'report-date-error' : 'report-date-note'" />
+        <p id="report-date-note" class="field-note"><Info aria-hidden="true" />{{ t('reportDateNote') }}</p>
+        <p v-if="dateError" id="report-date-error" class="message" role="alert">{{ dateError }}</p>
+      </div>
+      <div>
+        <label class="form-label" for="cost-rate">{{ t('costFx') }}</label>
         <div class="field">
-          <label for="cost-rate">{{ t('costRate') }}</label>
-          <input id="cost-rate" v-model="rate" type="number" min="0.0001" step="any" :disabled="busy" inputmode="decimal" required>
+          <ArrowRightLeft aria-hidden="true" />
+          <input id="cost-rate" v-model="rate" class="form-input" type="number" min="0.0001" step="any"
+            aria-describedby="cost-unit" inputmode="decimal" required>
+          <span id="cost-unit">USD / CNY</span>
         </div>
-        <p class="field-note">{{ t('localHistoryNote') }}</p>
-        <p v-if="error" role="alert" class="access-error">{{ error }}</p>
-        <button type="submit" class="access-submit" :disabled="busy || !token || !queryId || Boolean(dateError)">
-          {{ t('save') }}
-          <span aria-hidden="true">→</span>
-        </button>
-      </form>
-    </section>
+      </div>
+      <p v-if="error" role="alert" class="message">{{ error }}</p>
+      <button type="submit" class="primary" :disabled="!canSave">
+        {{ t('save') }}<ArrowRight aria-hidden="true" />
+      </button>
+    </form>
+    <p class="field-note history-note"><LockKeyhole aria-hidden="true" />{{ t('localHistoryNote') }}</p>
   </dialog>
 </template>
 
 <style scoped>
 .access-page {
-  width: min(424px, calc(100% - 36px));
+  width: min(510px, 100% - 32px);
   max-width: none;
-  max-height: calc(100dvh - 36px);
-  padding: 0;
-  border: 0;
+  max-height: calc(100dvh - 32px);
+  padding: 22px 36px 26px;
   margin: auto;
+  border: 1px solid var(--panel);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
   overflow-y: auto;
-  background: transparent;
-  box-shadow: 0 22px 80px #0006;
+  overscroll-behavior: contain;
+  font-size: 14px;
+  animation: reveal .25s ease-out;
 }
-.access-page::backdrop {
-  background: rgba(16, 18, 30, .48);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
-}
-.access-sheet {
-  width: 100%;
-  padding: clamp(24px, 6vw, 42px);
-  color: var(--dialog-ink);
-  background: var(--dialog-bg);
-  border-top: 5px solid var(--dialog-accent);
-  box-shadow: 0 22px 80px #0006;
-}
+@keyframes reveal { from { opacity: .6; transform: translateY(5px); } }
 .access-brand {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--dialog-line);
-  gap: 12px;
-  font: italic 23px Georgia, serif;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
-.access-brand button, .token-input button {
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--dialog-accent);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
+.dialog-language { margin-left: auto; padding-inline: 9px; font-weight: 500; }
+.dialog-language .lucide { width: 16px; }
+.close-button { margin: 0 -12px 0 5px; }
+.close-button .lucide { width: 21px; height: 21px; }
+h1 { margin: 22px 0 6px; font-size: 26px; line-height: 1.35; font-weight: 650; outline: none; }
+.access-note { margin-bottom: 22px; color: var(--muted); line-height: 1.6; }
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.field { position: relative; display: flex; align-items: center; }
+.field > .lucide, #cost-unit { position: absolute; pointer-events: none; }
+.field > .lucide { left: 14px; color: var(--input-icon); width: 17px; }
+.field input { padding-left: 42px; }
+.field input::placeholder { color: var(--input-icon); font-size: 14px; }
+.field .icon-button { position: absolute; right: 2px; }
+#flex-token { padding-right: 48px; }
+#cost-rate { padding-right: 106px; }
+#cost-unit { right: 14px; font-size: 13px; color: var(--muted); }
+.field-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 9px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.field-note .lucide { width: 14px; height: 14px; margin-top: 3px; }
+.message { margin-top: 7px; }
+.primary { margin-top: 6px; }
+.primary:disabled { opacity: .8; }
+.history-note { justify-content: center; margin-top: 15px; }
+@media (max-width: 540px) {
+  .access-page { padding: 14px 20px 20px; }
+  .access-brand { padding-bottom: 10px; }
+  .wordmark { font-size: 18px; gap: 7px; }
+  .wordmark::before { height: 31px; width: 31px; }
+  h1 { margin-top: 16px; font-size: 23px; }
+  .access-note { font-size: 13px; margin-bottom: 16px; }
+  .dialog-language { padding-inline: 4px; }
+  form { gap: 13px; }
 }
-.close-button { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; margin-left: auto; border-radius: 6px; touch-action: manipulation; }
-.close-button svg { width: 20px; height: 20px; }
-@media (hover: hover) and (pointer: fine) {
-  .close-button:enabled:hover { background: var(--accent-soft); }
+@media (max-height: 760px) {
+  .access-page { padding-block: 12px 16px; }
+  .access-brand { padding-bottom: 10px; }
+  h1 { margin-top: 14px; }
+  .access-note { margin-bottom: 16px; }
+  form { gap: 12px; }
+  .history-note { margin-top: 12px; }
 }
-.access-brand button:disabled { opacity: .5; cursor: default; }
-.access-sheet h1 {
-  margin: 38px 0 12px;
-  font: 600 clamp(30px, 8vw, 42px)/1.15 Georgia, "Songti SC", SimSun, serif;
-  letter-spacing: -.04em;
-}
-.access-note { margin: 0 0 32px; color: var(--dialog-muted); font-size: 13px; line-height: 1.7; }
-.dialog-language { border: 0; background: transparent; color: var(--dialog-accent); padding: 8px 0; margin: -16px 0 16px; min-height: 44px; cursor: pointer; }
-form { display: grid; gap: 20px; }
-.field label { color: var(--dialog-muted); font: 600 13px/1.5 "Courier New", "Microsoft YaHei", monospace; }
-.field input {
-  border: 1px solid var(--input-border);
-  border-radius: 3px;
-  background: var(--input-bg);
-  color: var(--dialog-ink);
-  height: 46px;
-  font-size: 16px;
-}
-.field input:focus { border-color: var(--dialog-accent); box-shadow: 0 0 0 2px var(--focus-ring); }
-.field input::placeholder { color: var(--dialog-muted); opacity: 1; }
-.date-range .access-error { margin-top: 8px; }
-.field-note { margin: 8px 0 0; color: var(--dialog-muted); font-size: 12px; line-height: 1.6; }
-.token-input { position: relative; }
-.token-input input { padding-right: 58px; }
-.token-input button { position: absolute; right: 3px; top: 1px; padding-inline: 10px; }
-.access-submit {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 48px;
-  margin-top: 6px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 3px;
-  background: var(--button-bg);
-  color: var(--button-ink);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-.access-submit span { font-size: 22px; }
-.access-submit:enabled:hover { background: var(--button-hover); }
-.access-submit:disabled { opacity: .58; cursor: default; }
-.access-error { color: var(--notice); font-size: 13px; overflow-wrap: anywhere; margin: 0; }
-button:focus-visible { outline: 2px solid var(--dialog-accent); outline-offset: 3px; }
 </style>

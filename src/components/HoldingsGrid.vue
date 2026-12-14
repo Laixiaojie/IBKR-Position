@@ -1,11 +1,13 @@
 <script setup>
 import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { formatNumber, formatPercent } from "../format.js";
+import { formatNumber, formatPercent, numeric, signed } from "../format.js";
+import { ChartPie, ChevronLeft, ChevronRight } from "../icons.js";
 import { usePrivacy } from "../usePrivacy.js";
-const { numbersHidden, displayNumber } = usePrivacy();
 import { useCurrency } from "../useCurrency.js";
-const { currency, formatMoney } = useCurrency();
+
+const { numbersHidden, displayNumber } = usePrivacy();
+const { formatMoney } = useCurrency();
 
 const props = defineProps({
   holdings: { type: Array, default: () => [] },
@@ -13,21 +15,27 @@ const props = defineProps({
 });
 const positions = computed(() => {
   const usd = props.cashBalances.find(cash => cash.currencyPrimary === "USD");
-  const items = [...props.holdings, {
-    symbol: "USD",
-    isCash: true,
-    positionValue: Number(usd?.netCashBalanceSLB) || 0
-  }];
-  const total = items.reduce((sum, item) => sum + (Number(item.positionValue) || 0), 0);
-  return items.map(item => ({
-    ...item,
-    weight: total > 0 ? (Number(item.positionValue) || 0) / total : 0
-  }));
+  const items = props.holdings.map(holding => {
+    const value = numeric(holding.positionValue);
+    const cost = numeric(holding.costBasisMoney);
+    const profit = numeric(holding.fifoPnlUnrealized) ?? (value !== null && cost !== null ? value - cost : null);
+    return {
+      symbol: holding.symbol, quantity: holding.quantity, value: value ?? 0, profit,
+      returnRate: profit !== null && cost ? profit / Math.abs(cost) : null,
+      tone: !profit ? 'neutral' : profit > 0 ? 'up' : 'down'
+    };
+  }).sort((a, b) => b.value - a.value);
+  items.push({ symbol: 'USD', isCash: true, value: Number(usd?.netCashBalanceSLB) || 0, tone: 'cash-position' });
+  const total = items.reduce((sum, item) => sum + item.value, 0);
+  return items.map(item => {
+    const weight = total > 0 ? item.value / total : 0;
+    return { ...item, allocation: formatPercent(weight), fill: `${Math.max(0, Math.min(1, weight)) * 100}%` };
+  });
 });
 const track = ref(null);
 const touching = ref(false);
 const hovering = ref(false);
-const looping = computed(() => positions.value.length > 2);
+const looping = ref(positions.value.length > 2);
 const cards = computed(() => looping.value ? [...positions.value, ...positions.value] : positions.value);
 let frame;
 let lastTime;
@@ -41,7 +49,7 @@ let dragStartX = 0;
 let dragStartScroll = 0;
 let dragX = 0;
 let cycle = 0;
-let maxScroll = 0;
+let stride = 0;
 let pendingScroll = null;
 let touchCount = 0;
 let touchId = null;
@@ -52,13 +60,15 @@ let touchAxis = null;
 function measureTrack() {
   const element = track.value;
   if (!element) return;
-  const first = element.children[0];
-  const repeat = element.children[positions.value.length];
-  cycle = looping.value && first && repeat
-    ? repeat.getBoundingClientRect().left - first.getBoundingClientRect().left : 0;
-  maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
+  const [first, second] = element.children;
+  const rect = first.getBoundingClientRect();
+  stride = second ? second.getBoundingClientRect().left - rect.left : 0;
+  const width = (positions.value.length - 1) * stride + rect.width;
+  looping.value = width > element.clientWidth + 1;
+  cycle = looping.value ? positions.value.length * stride : 0;
   offset = loopOffset(pendingScroll ?? offset);
   pendingScroll = offset;
+  if (!frame) frame = requestAnimationFrame(animate);
   if (dragPointer !== null || touchId !== null) {
     dragStartX = dragX;
     dragStartScroll = offset;
@@ -66,7 +76,11 @@ function measureTrack() {
 }
 
 function loopOffset(value) {
-  return cycle > 0 ? ((value % cycle) + cycle) % cycle : Math.max(0, Math.min(value, maxScroll));
+  return cycle > 0 ? ((value % cycle) + cycle) % cycle : 0;
+}
+
+function moveCard(direction) {
+  pendingScroll = loopOffset((pendingScroll ?? offset) + stride * direction);
 }
 
 function animate(time) {
@@ -83,23 +97,11 @@ function animate(time) {
     offset = loopOffset(offset + elapsed * 0.018);
     element.scrollLeft = offset;
   }
-  frame = requestAnimationFrame(animate);
+  frame = looping.value ? requestAnimationFrame(animate) : null;
 }
 
-watch(track, (element, previous) => {
-  if (!observer) return;
-  if (previous) observer.unobserve(previous);
-  resizeObserver.disconnect();
-  if (element) {
-    observer.observe(element);
-    resizeObserver.observe(element);
-    if (element.firstElementChild) resizeObserver.observe(element.firstElementChild);
-    measureTrack();
-  }
-}, { flush: 'post' });
 watch(positions, () => {
-  touchId = null;
-  releaseTouch();
+  resetInteraction();
   offset = 0;
   pendingScroll = 0;
   measureTrack();
@@ -108,19 +110,16 @@ onMounted(() => {
   motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; });
   resizeObserver = new ResizeObserver(measureTrack);
-  if (track.value) {
-    observer.observe(track.value);
-    resizeObserver.observe(track.value);
-    if (track.value.firstElementChild) resizeObserver.observe(track.value.firstElementChild);
-    measureTrack();
-  }
+  observer.observe(track.value);
+  resizeObserver.observe(track.value);
+  resizeObserver.observe(track.value.firstElementChild);
+  measureTrack();
   window.addEventListener("pointerup", releaseTouch);
   window.addEventListener("pointercancel", releaseTouch);
   window.addEventListener("touchend", updateTouches, { passive: true });
   window.addEventListener("touchcancel", updateTouches, { passive: true });
   window.addEventListener("blur", resetInteraction);
   document.addEventListener("visibilitychange", visibilityChanged);
-  frame = requestAnimationFrame(animate);
 });
 onUnmounted(() => {
   cancelAnimationFrame(frame);
@@ -137,7 +136,7 @@ onUnmounted(() => {
 function startDrag(event) {
   // Touch has its own lifecycle below. Mixing both event streams can cancel
   // or duplicate a finger drag when the browser takes over pointer delivery.
-  if (event.pointerType === "touch" || touchCount > 0 || !event.isPrimary || event.button !== 0) return;
+  if (!looping.value || event.pointerType === "touch" || touchCount > 0 || !event.isPrimary || event.button !== 0) return;
   dragPointer = event.pointerId;
   dragStartX = dragX = event.clientX;
   dragStartScroll = pendingScroll ?? track.value.scrollLeft;
@@ -167,6 +166,7 @@ function releaseTouch(event) {
 }
 
 function updateTouches(event) {
+  if (!looping.value && !touchCount) return;
   if (event.type !== "touchstart" && touchCount === 0) return;
   const previousCount = touchCount;
   touchCount = event.touches.length;
@@ -231,63 +231,32 @@ function trackScroll() {
   if (Math.abs(actual - offset) > 1) offset = actual;
 }
 
-function weightStyle(holding) {
-  const weight = Math.max(0, Math.min(1, Number(holding.weight) || 0));
-  return { "--weight": `${weight * 100}%` };
-}
-
-function holdingTone(holding) {
-  if (holding.isCash) return "cash-position";
-  const profit = profitAmount(holding);
-  return profit === null || profit === 0 ? "neutral" : profit > 0 ? "up" : "down";
-}
-
-function validNumber(value) {
-  return value !== null && value !== undefined && String(value).trim() !== "" && Number.isFinite(Number(value));
-}
-
-function profitAmount(holding) {
-  const reported = holding.fifoPnlUnrealized;
-  if (validNumber(reported)) {
-    return Number(reported);
-  }
-  return validNumber(holding.positionValue) && validNumber(holding.costBasisMoney)
-    ? Number(holding.positionValue) - Number(holding.costBasisMoney) : null;
-}
-
-function profitPercent(holding) {
-  const profit = profitAmount(holding);
-  if (profit === null || !validNumber(holding.costBasisMoney) || Number(holding.costBasisMoney) === 0) return "—";
-  const ratio = profit / Math.abs(Number(holding.costBasisMoney));
-  return (ratio >= 0 ? "+" : "") + formatPercent(ratio);
-}
-
-function formatSignedCurrency(amount) {
-  if (amount === null) return "—";
-  const formatted = formatMoney(amount);
-  return formatted === "—" ? formatted : (amount >= 0 ? "+" : "") + formatted;
-}
 </script>
 
 <template>
   <div class="section-head">
-    <h2>{{ t('holdings') }}</h2>
+    <h2><ChartPie aria-hidden="true" />{{ t('holdings') }}<span v-if="!numbersHidden" class="count">{{ positions.length }}</span></h2>
+    <div v-if="looping" class="controls" @pointerenter="hovering = true" @pointerleave="hovering = false">
+      <button type="button" class="icon-button" :aria-label="t('previousPosition')" :title="t('previousPosition')" @click="moveCard(-1)"><ChevronLeft aria-hidden="true" /></button>
+      <button type="button" class="icon-button" :aria-label="t('nextPosition')" :title="t('nextPosition')" @click="moveCard(1)"><ChevronRight aria-hidden="true" /></button>
+    </div>
   </div>
 
-  <section v-if="positions.length" ref="track" class="position-carousel" :aria-label="t('carousel')"
-    :aria-roledescription="t('carousel')" tabindex="0"
+  <section ref="track" class="position-carousel" :aria-label="t('carousel')"
+    :aria-roledescription="t('carousel')" :tabindex="looping ? 0 : undefined"
+    @keydown.left.prevent="moveCard(-1)" @keydown.right.prevent="moveCard(1)"
     @pointerenter="hovering = $event.pointerType === 'mouse'"
     @pointerleave="hovering = false"
-    :class="{ dragging: touching, 'currency-cny': currency === 'CNY' }"
+    :class="{ dragging: touching, looping }"
     @pointerdown="startDrag" @pointermove="drag" @lostpointercapture="releaseTouch"
     @touchstart.passive="updateTouches" @touchmove="moveTouch"
     @scroll.passive="trackScroll">
     <article
       v-for="(holding, index) in cards"
       :key="index"
-      class="card holding"
-      :class="holdingTone(holding)"
-      :style="weightStyle(holding)"
+      class="holding"
+      :class="holding.tone"
+      :style="{ '--weight': holding.fill }"
       :aria-hidden="index >= positions.length ? true : undefined"
       role="group"
       :aria-roledescription="t('slide')"
@@ -301,183 +270,125 @@ function formatSignedCurrency(amount) {
         <div v-else class="holding-quantity">{{ displayNumber(formatNumber(holding.quantity)) }} {{ t('shares') }}</div>
       </div>
       <div class="holding-totals">
-        <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(profitPercent(holding)) }}</div>
-        <div class="holding-value" :aria-label="holding.isCash ? t('cash') : t('pnl')">{{ displayNumber(holding.isCash ? formatMoney(holding.positionValue) : formatSignedCurrency(profitAmount(holding))) }}</div>
+        <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(signed(holding.returnRate, formatPercent)) }}</div>
+        <div class="holding-value" :aria-label="holding.isCash ? t('cash') : t('pnl')">{{ displayNumber(holding.isCash ? formatMoney(holding.value) : signed(holding.profit, formatMoney)) }}</div>
       </div>
-      <span class="allocation-label" :aria-label="`${t('allocation')} ${displayNumber(formatPercent(holding.weight))}`">{{ displayNumber(formatPercent(holding.weight)) }}</span>
+      <span class="allocation-label" :aria-label="`${t('allocation')} ${displayNumber(holding.allocation)}`">{{ displayNumber(holding.allocation) }}</span>
     </article>
   </section>
-  <p v-else class="empty-position">{{ t('emptyHoldings') }}</p>
 </template>
 
 <style scoped>
+.controls { display: flex; margin-right: -12px; }
 .position-carousel {
+  --slots: 5;
   display: flex;
   gap: 12px;
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
-  border-radius: 16px;
   touch-action: pan-y pinch-zoom;
-  scroll-behavior: auto;
   -webkit-user-select: none;
   user-select: none;
-  cursor: grab;
 }
-.position-carousel.dragging { cursor: grabbing; }
+.position-carousel.looping { cursor: grab; }
+.position-carousel.looping.dragging { cursor: grabbing; }
 .position-carousel::-webkit-scrollbar { display: none; }
-.position-carousel .holding {
-  flex: 0 0 calc((100% - 24px) / 2.5);
+.holding {
+  --ink: var(--text);
+  --change: var(--ink);
+  --paper: var(--panel);
+  --scale-inset: 7px;
+  --label-bottom: clamp(0px, var(--weight), calc(100% - 21px));
+  position: relative;
+  flex: 1 0 calc((100% + 12px) / var(--slots) - 12px);
   min-width: 0;
-  height: 210px;
-  padding: 0;
-  border-radius: 16px;
-  box-shadow: none;
-  background: var(--paper);
-  border-color: var(--paper-edge);
-  color: var(--ink);
+  min-height: 194px;
+  overflow: hidden;
   isolation: isolate;
   container-type: inline-size;
-  --paper: var(--holding-paper);
-  --paper-edge: var(--holding-border);
-  --ink: var(--holding-ink);
-  --green: var(--holding-green);
-  --red: var(--holding-red);
-  --change: var(--ink);
-  --water-rgb: var(--holding-water);
-  --scale-inset: 7px;
-  --label-bottom: clamp(0px, var(--weight), calc(100% - 20px));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--change) 16%, transparent);
 }
-.position-carousel .holding.up {
-  --change: var(--green);
-  background: var(--holding-gain-surface);
-}
-.position-carousel .holding.down {
-  --paper: var(--loss-paper);
-  --paper-edge: var(--loss-border);
-  --water-rgb: var(--loss-water);
-  --change: var(--red);
-  background: var(--holding-loss-surface);
-}
-.position-carousel .holding.neutral {
-  --paper: var(--neutral-paper);
-  --paper-edge: var(--neutral-border);
-}
-.position-carousel .cash-position {
-  --paper: #e2c780;
-  --paper-edge: var(--gold-border);
-  --ink: var(--gold-ink);
-  --water-rgb: 139, 103, 38;
-  background: var(--gold-surface);
-}
-.position-carousel .holding::before {
-  content: "";
+.up { --change: var(--gain); --paper: var(--holding-gain-surface); }
+.down { --change: var(--loss); --paper: var(--holding-loss-surface); }
+.cash-position { --ink: var(--gold-ink); --paper: var(--gold-surface); }
+.cash-position::before {
+  content: '';
   position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(ellipse at center, rgba(var(--water-rgb), .045) 0 .45px, transparent .9px),
-    radial-gradient(ellipse at center, rgba(255, 255, 255, .12) 0 .5px, transparent 1px),
-    linear-gradient(125deg, rgba(255, 255, 255, .2), transparent 45%, rgba(var(--water-rgb), .025));
-  background-size: 5px 7px, 7px 11px, 100% 100%;
-  background-position: 0 0, 3px 4px, 0 0;
-  z-index: -2;
-  pointer-events: none;
-}
-.position-carousel .cash-position::before {
   inset: 4px;
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
   border-radius: 12px;
-  background-image: repeating-linear-gradient(0deg, rgba(255, 248, 215, .07) 0 .5px, transparent .5px 3px);
-  background-size: 100% 100%;
-}
-.position-carousel .holding:not(.cash-position)::before {
-  display: none;
-}
-.cash-position .stock-symbol { letter-spacing: .035em; text-shadow: 0 1px 0 var(--gold-emboss); }
-.cash-position .stock-price { color: var(--gold-muted); }
-.position-carousel .holding::after {
-  display: block;
-  inset: 0 var(--scale-inset) 0 auto;
-  width: 6px;
-  height: auto;
-  border-radius: 0;
-  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(var(--tick-rgb), .14) 9px 10px);
-  mask-image: linear-gradient(to top, #000 calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) + 21px), #000 calc(var(--label-bottom) + 21px));
-  opacity: 1;
-  z-index: -1;
-  pointer-events: none;
+  background: repeating-linear-gradient(0deg, #fff8d711 0 1px, transparent 1px 3px);
+  z-index: -2;
 }
 .allocation-ticks {
   position: absolute;
   inset: 0 var(--scale-inset) 0 auto;
-  width: 9px;
-  background: repeating-linear-gradient(to top, transparent 0 9px, rgba(var(--tick-rgb), .48) 9px 10px);
-  mask-image: linear-gradient(to top, transparent calc(var(--label-bottom) - 25px), #000 calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) - 3px), transparent calc(var(--label-bottom) + 21px), #000 calc(var(--label-bottom) + 21px), transparent calc(var(--label-bottom) + 43px));
+  width: 7px;
+  background: repeating-linear-gradient(to top, transparent 0 9px, currentColor 9px 10px);
+  opacity: .3;
+  mask-image: linear-gradient(to top, #000 calc(var(--label-bottom) - 2px), transparent calc(var(--label-bottom) - 2px), transparent calc(var(--label-bottom) + 22px), #000 calc(var(--label-bottom) + 22px));
   z-index: -1;
-  pointer-events: none;
 }
 .allocation-fill {
   position: absolute;
   inset: auto 0 0;
   height: var(--weight);
-  background: linear-gradient(0deg, rgba(var(--water-rgb), .12), rgba(var(--water-rgb), .06));
+  background: color-mix(in srgb, var(--change) 9%, transparent);
+  mask-image: linear-gradient(to right, #0006, #000 82%);
   z-index: -1;
 }
 .allocation-fill::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
+  content: '';
+  display: block;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(var(--water-rgb), .24) 20%, rgba(var(--water-rgb), .24) 80%, transparent);
-}
-.holding-content { padding: 18px 12px 14px; }
-.stock-symbol {
-  margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(22px, 18cqi, 26px);
-  font-style: normal;
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: -.025em;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.stock-symbol.long-symbol { font-size: clamp(18px, 15cqi, 22px); }
-.stock-price { margin-top: 7px; font-size: 10px; color: var(--holding-muted); overflow-wrap: anywhere; }
-.holding-totals { display: contents; }
-.holding-value {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 14px;
-  color: var(--change);
-  font-size: clamp(14px, 11.4cqi, 17px);
-  line-height: 1.2;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -.025em;
-  overflow-wrap: anywhere;
-}
-.holding-change { color: var(--change); position: absolute; left: 12px; right: 12px; bottom: 42px; font-size: 11px; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.currency-cny .holding-value { font-size: clamp(12px, 10cqi, 15px); }
-.holding-quantity {
-  margin-top: 7px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--holding-muted);
+  background: linear-gradient(to right, transparent 60%, var(--change));
+  opacity: .32;
 }
 .allocation-label {
   position: absolute;
   bottom: var(--label-bottom);
   right: var(--scale-inset);
-  width: 40px;
-  padding: 3px 0;
-  text-align: right;
-  font-size: 10px;
-  line-height: 12px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  font: 600 12px/20px var(--data-font);
 }
-.position-carousel:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
-.empty-position { color: var(--muted); padding: 20px 0; font-size: 13px; }
+.holding-content, .holding-totals {
+  padding: 18px 52px 0 17px;
+  overflow-wrap: anywhere;
+}
+.stock-symbol { font: 700 26px/1.15 var(--title-font); }
+.stock-symbol.long-symbol { font-size: 21px; }
+.stock-price, .holding-quantity { margin-top: 6px; font-size: 13px; opacity: .8; }
+.holding-totals { padding-block: 0 18px; color: var(--change); font: 600 20px/1.3 var(--data-font); }
+.holding-change { margin-bottom: 4px; font-size: 14px; }
+@container (max-width: 192px) {
+  .holding-content, .holding-totals { padding-inline: 13px 42px; }
+  .stock-symbol { font-size: 21px; }
+  .stock-symbol.long-symbol { font-size: 17px; }
+  .stock-price, .holding-quantity { font-size: 12px; }
+  .holding-value { font-size: 16px; }
+  .holding-change { font-size: 13px; }
+  .allocation-label { font-size: 10px; }
+}
+@container (max-width: 148px) {
+  .holding-content, .holding-totals { padding-inline: 10px 39px; }
+  .stock-symbol { font-size: 18px; }
+  .stock-symbol.long-symbol { font-size: 15px; }
+  .holding-value { font-size: 13px; }
+}
+@media (min-width: 921px) and (max-height: 800px) { .holding { min-height: 164px; } }
+@media (max-width: 1020px) { .position-carousel { --slots: 4; } }
+@media (max-width: 820px) { .position-carousel { --slots: 3.5; } }
+@media (max-width: 650px) { .position-carousel { --slots: 3; } }
+@media (max-width: 540px) {
+  .position-carousel { --slots: 2.5; }
+  .holding { min-height: 183px; }
+}
+@media (max-width: 374px) { .position-carousel { --slots: 2.15; } }
 </style>
