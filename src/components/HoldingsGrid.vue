@@ -1,4 +1,5 @@
 <script setup>
+import AllocationGauge from "./AllocationGauge.vue";
 import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { formatNumber, formatPercent, numeric, signed } from "../format.js";
@@ -13,31 +14,6 @@ const props = defineProps({
   holdings: { type: Array, default: () => [] },
   cashBalances: { type: Array, default: () => [] }
 });
-// Five rows per glyph, with one blank column between characters.
-const glyphs = {
-  0: '111/101/101/101/111', 1: '010/110/010/010/111',
-  2: '111/001/111/100/111', 3: '111/001/111/001/111',
-  4: '101/101/111/001/001', 5: '111/100/111/001/111',
-  6: '111/100/111/101/111', 7: '111/001/010/010/010',
-  8: '111/101/111/101/111', 9: '111/101/111/001/111',
-  '.': '0/0/0/0/1', '%': '10001/00010/00100/01000/10001', '-': '000/000/111/000/000'
-};
-
-function dotLabel(text) {
-  let path = '', offset = 0;
-  for (const char of text) {
-    if (!glyphs[char]) return null;
-    const rows = glyphs[char].split('/');
-    rows.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        if (row[x] === '1') path += `M${offset + x + .5} ${y + .5}h.001`;
-      }
-    });
-    offset += rows[0].length + 1;
-  }
-  return { path, viewBox: `0 0 ${offset - 1} 5` };
-}
-
 const positions = computed(() => {
   const usd = props.cashBalances.find(cash => cash.currencyPrimary === "USD");
   const items = props.holdings.map(holding => {
@@ -53,11 +29,7 @@ const positions = computed(() => {
   }).sort((a, b) => b.value - a.value);
   items.push({ symbol: 'USD', isCash: true, value: Number(usd?.netCashBalanceSLB) || 0, tone: 'cash-position' });
   const total = items.reduce((sum, item) => sum + item.value, 0);
-  return items.map(item => {
-    const weight = total > 0 ? item.value / total : 0;
-    const allocation = formatPercent(weight);
-    return { ...item, allocation, dots: dotLabel(allocation), fill: `${Math.max(0, Math.min(1, weight)) * 100}%` };
-  });
+  return items.map(item => ({ ...item, weight: total > 0 ? item.value / total : 0 }));
 });
 const track = ref(null);
 const touching = ref(false);
@@ -279,39 +251,31 @@ function trackScroll() {
       :key="index"
       class="holding"
       :class="holding.tone"
-      :style="{ '--weight': holding.fill }"
       :aria-hidden="index >= positions.length ? true : undefined"
       role="group"
       :aria-roledescription="t('slide')"
       :aria-label="numbersHidden ? holding.symbol : `${index % positions.length + 1} / ${positions.length} · ${holding.symbol}`"
     >
-      <div class="allocation-ticks" aria-hidden="true"></div>
       <div class="holding-content">
         <h3 class="stock-symbol" :class="{ 'long-symbol': holding.symbol.length > 4 }">{{ holding.symbol }}</h3>
-        <div v-if="holding.isCash" class="stock-price">{{ t('cash') }}</div>
-        <span v-else class="holding-quantity">{{ displayNumber(formatNumber(holding.quantity)) }}</span>
-      </div>
-      <div v-if="!holding.isCash" class="holding-prices">
-        <span>{{ t('costPrice') }}</span><span>{{ displayNumber(formatMoney(holding.costBasisPrice)) }}</span>
-        <span>{{ t('closePrice') }}</span><strong>{{ displayNumber(formatMoney(holding.markPrice)) }}</strong>
+        <span v-if="!holding.isCash" class="holding-quantity">× {{ displayNumber(formatNumber(holding.quantity)) }}</span>
       </div>
       <div class="holding-totals">
+        <div class="holding-label">{{ t(holding.isCash ? 'cash' : 'positionPnl') }}</div>
+        <div class="holding-value">{{ displayNumber(holding.isCash ? formatMoney(holding.value) : signed(holding.profit, formatMoney)) }}</div>
         <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(signed(holding.returnRate, formatPercent)) }}</div>
-        <div class="holding-value" :aria-label="holding.isCash ? t('cash') : t('pnl')">{{ displayNumber(holding.isCash ? formatMoney(holding.value) : signed(holding.profit, formatMoney)) }}</div>
       </div>
-      <span class="allocation-label" role="img" :aria-label="`${t('allocation')} ${displayNumber(holding.allocation)}`">
-        <svg v-if="!numbersHidden && holding.dots" :viewBox="holding.dots.viewBox" aria-hidden="true">
-          <path :d="holding.dots.path" stroke="currentColor" stroke-width=".83" stroke-linecap="round" />
-        </svg>
-        <template v-else>{{ displayNumber(holding.allocation) }}</template>
-      </span>
+      <div v-if="!holding.isCash" class="holding-prices">
+        <span>{{ t('costPrice') }} {{ displayNumber(formatMoney(holding.costBasisPrice)) }}</span>
+        <span>{{ t('closePrice') }} {{ displayNumber(formatMoney(holding.markPrice)) }}</span>
+      </div>
+      <AllocationGauge :weight="holding.weight" />
     </article>
   </section>
 </template>
 
 <style scoped>
 .position-carousel {
-  --slots: 7;
   display: flex;
   gap: 12px;
   overflow-x: auto;
@@ -325,105 +289,43 @@ function trackScroll() {
 .position-carousel.looping.dragging { cursor: grabbing; }
 .position-carousel::-webkit-scrollbar { display: none; }
 .holding {
-  --ink: var(--text);
-  --change: var(--ink);
+  --change: var(--text);
   --paper: var(--panel);
-  --scale-inset: 4px;
-  --peak: clamp(14px, calc(100% - var(--weight)), calc(100% - 14px));
   position: relative;
-  flex: 0 0 clamp(128px, calc((100% + 12px) / var(--slots) - 12px), 156px);
+  flex: 0 0 clamp(198px, calc((100% - 48px) / 5), 212px);
   min-width: 0;
-  aspect-ratio: 0.618 / 0.85;
+  min-height: 173px;
+  padding: 15px 48px 15px 15px;
   overflow: hidden;
+  overflow-wrap: anywhere;
   isolation: isolate;
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   background: var(--paper);
-  color: var(--ink);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
   border-radius: 14px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--change) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
 }
-.up { --change: var(--gain); --paper: var(--holding-gain-surface); }
-.down { --change: var(--loss); --paper: var(--holding-loss-surface); }
-.cash-position { --ink: var(--gold-ink); --paper: var(--gold-surface); }
-.allocation-ticks {
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 34px;
-  color: var(--change);
-  opacity: .54;
-  z-index: -1;
-}
-/* Each arc spans the space between the percentage and its own card edge. */
-.allocation-ticks::before, .allocation-ticks::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 calc(100% - var(--peak) + 10px);
-  background: radial-gradient(circle at 3px 2px, currentColor .85px, transparent 1.25px) right bottom / 4px 4px;
-  mask-image: radial-gradient(ellipse 32px 100% at left top, transparent 92%, #000 102%);
-}
-.allocation-ticks::after {
-  inset: calc(var(--peak) + 10px) 0 0;
-  transform: scaleY(-1);
-}
-.allocation-label {
-  position: absolute;
-  top: var(--peak);
-  right: var(--scale-inset);
-  transform: translateY(-50%);
-  font: 600 11px/1 var(--data-font);
-}
-.allocation-label svg { display: block; height: 10px; max-width: 40px; }
-@media (max-resolution: 1.5dppx) {
-  .allocation-label path { stroke-width: 1; }
-}
-.holding-content, .holding-totals {
-  padding: 14px 50px 0 15px;
-  overflow-wrap: anywhere;
-}
-.stock-symbol { font: 700 22px/1.15 var(--title-font); }
-.stock-symbol.long-symbol { font-size: 19px; }
-.stock-price { margin-top: 4px; font-size: 12px; opacity: .75; }
-.holding:not(.cash-position) .holding-content {
+.up { --change: var(--gain); }
+.down { --change: var(--loss); }
+.cash-position { --change: var(--gold-ink); --paper: var(--gold-surface); color: var(--gold-ink); }
+.cash-position .holding-totals { margin-block: auto; }
+.holding-content, .holding-prices {
   display: flex;
   align-items: baseline;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 2px 5px;
-  padding-right: 22px;
+  gap: 3px 6px;
 }
-.holding-quantity { font: 500 10px/1.3 var(--data-font); opacity: .72; }
-.holding-prices {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 5px 4px;
-  margin: 0 44px 0 13px;
-  font: 500 12px/1.25 var(--data-font);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.holding-prices span { opacity: .72; }
-.holding-prices :nth-child(even) { text-align: right; }
-.holding-totals { padding-block: 0 14px; color: var(--change); font: 700 20px/1.2 var(--data-font); font-variant-numeric: tabular-nums; }
-.holding-change { margin-bottom: 3px; font-size: 13px; font-weight: 600; }
-.holding-value { font-size: clamp(13px, calc((100cqi - 65px) / 7.5), 20px); }
-@container (max-width: 192px) {
-  .holding-content, .holding-totals { padding-inline: 13px 42px; }
-  .stock-symbol { font-size: 21px; }
-  .stock-symbol.long-symbol { font-size: 17px; }
-  .holding-value { font-size: clamp(12px, calc((100cqi - 55px) / 7.5), 17px); }
-}
-@container (max-width: 148px) {
-  .holding-prices { margin-left: 10px; font-size: 11px; }
-  .holding-content, .holding-totals { padding-inline: 10px 39px; }
-  .stock-symbol { font-size: 18px; }
-  .stock-symbol.long-symbol { font-size: 15px; }
-}
-@media (max-width: 1020px) { .position-carousel { --slots: 6; } }
-@media (max-width: 890px) { .position-carousel { --slots: 5; } }
-@media (max-width: 740px) { .position-carousel { --slots: 4; } }
-@media (max-width: 600px) { .position-carousel { --slots: 3; } }
-@media (max-width: 470px) { .position-carousel { --slots: 2.5; } }
+.holding-content { min-height: 22px; }
+.stock-symbol { font: 700 19px/1.15 Consolas, ui-monospace, monospace; }
+.stock-symbol.long-symbol { font-size: 16px; }
+.holding-quantity, .holding-label, .holding-prices { font-size: 11px; line-height: 1.35; opacity: .76; }
+.holding-totals { display: grid; gap: 3px; }
+.holding-value { font: 600 22px/1.2 var(--data-font); }
+.holding-change { font: 600 14px/1.2 var(--data-font); color: var(--change); }
+.holding-prices { font-family: var(--data-font); min-height: 33px; align-content: end; }
 </style>

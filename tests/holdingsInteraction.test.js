@@ -6,15 +6,19 @@ import { createRenderer, h, markRaw, nextTick, reactive } from 'vue';
 
 // Run the actual component and its event bindings against a deterministic host.
 // This measures event/layout work, not physical iOS rendering performance.
-const file = new URL('../src/components/HoldingsGrid.vue', import.meta.url);
-const { descriptor } = parse(readFileSync(file, 'utf8'));
-const compiled = compileScript(descriptor, { id: 'holdings-test', inlineTemplate: true }).content
-  .replace(/from (['"])vue\1/g, `from '${import.meta.resolve('vue')}'`)
-  .replace(/from (['"])\.\.\/([^'"]+)\1/g, (_, quote, path) => `from '${new URL(`../src/${path}`, import.meta.url).href}'`);
+function componentUrl(name) {
+  const file = new URL(`../src/components/${name}.vue`, import.meta.url);
+  const { descriptor } = parse(readFileSync(file, 'utf8'));
+  const compiled = compileScript(descriptor, { id: name, inlineTemplate: true }).content
+    .replace(/from (['"])vue\1/g, `from '${import.meta.resolve('vue')}'`)
+    .replace(/from (['"])\.\.\/([^'"]+)\1/g, (_, quote, path) => `from '${new URL(`../src/${path}`, import.meta.url).href}'`)
+    .replace(/from (['"])\.\/(\w+)\.vue\1/g, (_, quote, child) => `from '${componentUrl(child)}'`);
+  return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`;
+}
 const previousDocument = globalThis.document;
 globalThis.document = { documentElement: {} };
 let Holdings;
-try { ({ default: Holdings } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)); }
+try { ({ default: Holdings } = await import(componentUrl('HoldingsGrid'))); }
 finally { globalThis.document = previousDocument; }
 
 function mount({ reducedMotion = false } = {}) {
@@ -305,8 +309,8 @@ test('zero FIFO profit wins over cost fallback and missing cost is not treated a
     await nextTick();
     const values = card => card.children.find(node => node.props.class === 'holding-totals').children.map(node => node.text);
     const [flat, loss, missing] = ui.track.children;
-    assert.deepEqual(values(flat), ['+0.0%', '+$0.00']);
-    assert.deepEqual(values(loss), ['-12.5%', '-$50.00']);
-    assert.deepEqual(values(missing), ['—', '—']);
+    assert.deepEqual(values(flat), ['持仓盈亏', '+$0.00', '+0.0%']);
+    assert.deepEqual(values(loss), ['持仓盈亏', '-$50.00', '-12.5%']);
+    assert.deepEqual(values(missing), ['持仓盈亏', '—', '—']);
   } finally { ui.cleanup(); }
 });

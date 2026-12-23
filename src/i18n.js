@@ -46,6 +46,7 @@ const messages = {
   holdings: ["持仓", "Positions"], carousel: ["持仓轮播", "Positions carousel"], slide: ["持仓卡片", "Position card"],
   cash: ["现金余额", "Cash balance"], allocation: ["持仓占比", "Allocation"],
   costPrice: ["成本", "Cost"], closePrice: ["收盘", "Close"],
+  positionPnl: ["持仓盈亏", "Position P/L"],
   pnl: ["未实现盈亏金额", "Unrealized P/L"], pnlPercent: ["未实现盈亏百分比", "Unrealized return"],
   emptyHoldings: ["暂无持仓", "No positions"], trades: ["交易记录", "Trade history"],
   side: ["方向", "Side"], symbol: ["代码", "Symbol"], date: ["日期", "Date"], price: ["价格", "Price"],
