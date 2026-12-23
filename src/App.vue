@@ -5,8 +5,9 @@ import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { fetchFrontendStatement } from "./flexClient.js";
+import { refreshHistory } from "./refreshHistory.js";
 import { proxyOrigin } from "./proxyConfig.js";
-import { readEquityHistory, recordEquity, reportDay, saveEquityHistory } from "./equityHistory.js";
+import { mergeEquityHistory, readEquityHistory, recordEquity, reportDay, saveEquityHistory } from "./equityHistory.js";
 import { readReportCache, saveReportCache } from "./reportCache.js";
 import { language, t, toggleLanguage } from "./i18n.js";
 import { theme, toggleTheme } from "./theme.js";
@@ -124,32 +125,45 @@ async function sync() {
   busy.value = true;
   error.value = "";
   try {
-    const history = [...equityHistory.value, ...readEquityHistory(queryId)];
-    const data = await fetchFrontendStatement(credentials, {
-      history,
-      currentReport: report.value
-    });
-    report.value = data;
-    equityHistory.value = recordEquity([...history, ...readEquityHistory(queryId)], data);
-    // Only advance the saved range after a successful report, so failures keep
-    // the original selection available for retrying or choosing an earlier day.
-    const warnings = [];
-    const nextCredentials = { ...credentials, fromDate: reportDay(data.fromDate), toDate: reportDay(data.toDate) };
-    if (nextCredentials.fromDate !== credentials.fromDate || nextCredentials.toDate !== credentials.toDate) {
-      saved.value = nextCredentials;
-      try { localStorage.setItem(storageKey, JSON.stringify(nextCredentials)); }
-      catch { warnings.push(t("saveFailed")); }
+    const warnings = new Set();
+    equityHistory.value = mergeEquityHistory([...equityHistory.value, ...readEquityHistory(queryId)]);
+    function savePoint(data) {
+      equityHistory.value = recordEquity([...readEquityHistory(queryId), ...equityHistory.value], data);
+      try { saveEquityHistory(queryId, equityHistory.value); }
+      catch { warnings.add(t("historySaveFailed")); }
     }
-    // Save immediately so reloading during the exchange-rate request keeps this report.
-    try { saveReportCache(queryId, data); }
-    catch { /* Retry with the exchange rate below. */ }
-    try { saveEquityHistory(queryId, equityHistory.value); }
-    catch { warnings.push(t("historySaveFailed")); }
+    function showReport(data) {
+      report.value = data;
+      const next = { ...credentials, fromDate: reportDay(data.fromDate), toDate: reportDay(data.toDate) };
+      saved.value = next;
+      try { localStorage.setItem(storageKey, JSON.stringify(next)); }
+      catch { warnings.add(t("saveFailed")); }
+      try { saveReportCache(queryId, data, fxRate.value); }
+      catch { /* Retry with the exchange rate below. */ }
+    }
+    const refreshing = Boolean(report.value);
+    const hasPoint = day => equityHistory.value.some(item => item.date === day);
+    if (refreshing && !hasPoint(reportDay(report.value.toDate))) savePoint(report.value);
+    // Keep an explicitly selected, unqueried range available after editing settings.
+    const custom = credentials.toDate && !hasPoint(credentials.toDate)
+      && credentials.toDate !== reportDay(report.value?.toDate);
+    if (!refreshing || custom) {
+      const data = await fetchFrontendStatement(credentials);
+      savePoint(data);
+      showReport(data);
+    }
+    if (refreshing) {
+      const failures = await refreshHistory(credentials, equityHistory.value, data => {
+        savePoint(data);
+        if (!custom && data.toDate > report.value.toDate) showReport(data);
+      });
+      for (const { day, error } of failures) warnings.add(`${day}: ${t(error.code || 'syncFailed')}`);
+    }
     const fxDate = await loadExchangeRate();
-    if (!fxRate.value) warnings.push(t("rateFailed"));
-    try { saveReportCache(queryId, data, fxRate.value, fxDate); }
-    catch { warnings.push(t("reportSaveFailed")); }
-    error.value = warnings.join(" · ");
+    if (!fxRate.value) warnings.add(t("rateFailed"));
+    try { saveReportCache(queryId, report.value, fxRate.value, fxDate); }
+    catch { warnings.add(t("reportSaveFailed")); }
+    error.value = [...warnings].join(" · ");
   } catch (cause) {
     error.value = `${cause.stage ? t(cause.stage) : t("syncFailed")}：${cause.code ? t(cause.code) : cause.message}`;
   } finally {

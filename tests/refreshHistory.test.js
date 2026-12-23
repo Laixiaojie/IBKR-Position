@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { recentTradingDays, refreshHistory } from '../src/refreshHistory.js';
+import { recordEquity } from '../src/equityHistory.js';
+
+const now = new Date(2026, 11, 28);
+const credentials = { token: 'test', queryId: '123', fromDate: '2026-10-01', toDate: '2026-10-30' };
+const days = recentTradingDays(now);
+const cached = days.map(date => ({ date, value: 0 }));
+const success = '<Status>Success</Status><ReferenceCode>123</ReferenceCode>';
+const statement = 'CurrencyPrimary|NetCashBalanceSLB\nUSD|500';
+const reply = text => ({ ok: true, text: async () => text });
+
+test('eight prior sessions skip weekends and Christmas but include the early close', () => {
+  assert.deepEqual(days, ['2026-12-24', '2026-12-23', '2026-12-22', '2026-12-21',
+    '2026-12-18', '2026-12-17', '2026-12-16', '2026-12-15']);
+  assert.equal(recentTradingDays(new Date(2027, 0, 4))[0], '2026-12-31');
+});
+
+test('only missing days run, including polling and persistence before the next day', async () => {
+  const events = [];
+  let pending = true;
+  const fetcher = async (url, request) => {
+    const { fd, td } = JSON.parse(request.body);
+    if (url.endsWith('SendRequest')) {
+      events.push([fd, td]);
+      return reply(success);
+    }
+    events.push('poll');
+    if (pending) { pending = false; return reply('<ErrorCode>1019</ErrorCode>'); }
+    return reply(statement);
+  };
+  const history = [...cached.slice(1, 4), ...cached.slice(5), { date: days[4], value: null }];
+  const failures = await refreshHistory(credentials, history, async report => {
+    await Promise.resolve();
+    events.push(`saved ${report.toDate}`);
+  }, { now, fetcher, wait: async () => {} });
+  assert.deepEqual(failures, []);
+  assert.deepEqual(events, [['20261224', '20261224'], 'poll', 'poll', 'saved 20261224',
+    ['20261218', '20261218'], 'poll', 'saved 20261218']);
+});
+
+test('a failed date is retried alone and a complete window makes no requests', async () => {
+  let history = cached.slice(2);
+  const sent = [];
+  const fetcher = async (url, request) => {
+    if (url.endsWith('GetStatement')) return reply(statement);
+    sent.push(JSON.parse(request.body).td);
+    return reply(sent.length === 1 ? '<ErrorCode>1004</ErrorCode>' : success);
+  };
+  const run = () => refreshHistory(credentials, history, data => {
+    history = recordEquity(history, data);
+  }, { now, fetcher, wait: async () => {} });
+  assert.deepEqual((await run()).map(f => f.day), [days[0]]);
+  assert.equal(history.length, 7);
+  assert.deepEqual(await run(), []);
+  assert.equal(history.length, 8);
+  assert.deepEqual(await run(), []);
+  assert.deepEqual(sent, ['20261224', '20261223', '20261224']);
+});
+
+test('rate limiting stops further requests', async () => {
+  let calls = 0;
+  const failures = await refreshHistory(credentials, [], assert.fail, {
+    now, fetcher: async () => { calls++; return { ok: false, status: 429 }; }
+  });
+  assert.equal(calls, 1);
+  assert.equal(failures[0].error.code, 'HTTP 429');
+});

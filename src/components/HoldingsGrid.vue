@@ -46,6 +46,7 @@ const positions = computed(() => {
     const profit = numeric(holding.fifoPnlUnrealized) ?? (value !== null && cost !== null ? value - cost : null);
     return {
       symbol: holding.symbol, quantity: holding.quantity, value: value ?? 0, profit,
+      costBasisPrice: holding.costBasisPrice, markPrice: holding.markPrice,
       returnRate: profit !== null && cost ? profit / Math.abs(cost) : null,
       tone: !profit ? 'neutral' : profit > 0 ? 'up' : 'down'
     };
@@ -288,7 +289,11 @@ function trackScroll() {
       <div class="holding-content">
         <h3 class="stock-symbol" :class="{ 'long-symbol': holding.symbol.length > 4 }">{{ holding.symbol }}</h3>
         <div v-if="holding.isCash" class="stock-price">{{ t('cash') }}</div>
-        <div v-else class="holding-quantity">{{ displayNumber(formatNumber(holding.quantity)) }} {{ t('shares') }}</div>
+        <span v-else class="holding-quantity">{{ displayNumber(formatNumber(holding.quantity)) }}</span>
+      </div>
+      <div v-if="!holding.isCash" class="holding-prices">
+        <span>{{ t('costPrice') }}</span><span>{{ displayNumber(formatMoney(holding.costBasisPrice)) }}</span>
+        <span>{{ t('closePrice') }}</span><strong>{{ displayNumber(formatMoney(holding.markPrice)) }}</strong>
       </div>
       <div class="holding-totals">
         <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(signed(holding.returnRate, formatPercent)) }}</div>
@@ -381,7 +386,26 @@ function trackScroll() {
 }
 .stock-symbol { font: 700 22px/1.15 var(--title-font); }
 .stock-symbol.long-symbol { font-size: 19px; }
-.stock-price, .holding-quantity { margin-top: 4px; font-size: 12px; opacity: .75; }
+.stock-price { margin-top: 4px; font-size: 12px; opacity: .75; }
+.holding:not(.cash-position) .holding-content {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+  padding-right: 22px;
+}
+.holding-quantity { font: 500 10px/1.3 var(--data-font); opacity: .72; }
+.holding-prices {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 4px;
+  margin: 0 44px 0 13px;
+  font: 500 12px/1.25 var(--data-font);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.holding-prices span { opacity: .72; }
+.holding-prices :nth-child(even) { text-align: right; }
 .holding-totals { padding-block: 0 14px; color: var(--change); font: 700 20px/1.2 var(--data-font); font-variant-numeric: tabular-nums; }
 .holding-change { margin-bottom: 3px; font-size: 13px; font-weight: 600; }
 .holding-value { font-size: clamp(13px, calc((100cqi - 65px) / 7.5), 20px); }
@@ -392,6 +416,7 @@ function trackScroll() {
   .holding-value { font-size: clamp(12px, calc((100cqi - 55px) / 7.5), 17px); }
 }
 @container (max-width: 148px) {
+  .holding-prices { margin-left: 10px; font-size: 11px; }
   .holding-content, .holding-totals { padding-inline: 10px 39px; }
   .stock-symbol { font-size: 18px; }
   .stock-symbol.long-symbol { font-size: 15px; }
