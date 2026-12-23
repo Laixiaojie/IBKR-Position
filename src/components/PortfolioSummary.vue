@@ -82,11 +82,7 @@ const fxProfit = computed(() => {
 </template>
 
 <style scoped>
-.overview {
-  background: var(--overview-bg);
-  border-image: linear-gradient(var(--overview-bg) 0 0) fill 0 / / 0 100vw;
-  padding: 14px 0 28px;
-}
+.overview { padding-top: 14px; }
 header, .report-date, .actions { display: flex; align-items: center; }
 header { justify-content: space-between; margin: 0 -12px 14px 0; }
 .report-date { gap: 8px; font-size: 13px; color: var(--overview-muted); }
@@ -97,13 +93,14 @@ header { justify-content: space-between; margin: 0 -12px 14px 0; }
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: 6%;
-  row-gap: 24px;
 }
-.equity { container-type: inline-size; }
+.equity { container-type: inline-size; align-self: center; }
 h2 { font-size: 15px; font-weight: 500; color: var(--overview-muted); }
 span { margin-left: 4px; font-size: 12px; color: var(--accent); }
 strong { display: block; font: 600 46px/1.2 var(--data-font); margin-top: 6px; overflow-wrap: anywhere; }
-dl { display: grid; grid-template-columns: 1.25fr .9fr 1.25fr; gap: 12px; }
+dl { grid-column: 1 / -1; display: grid; grid-template-columns: 1.25fr .9fr 1.25fr; gap: 12px; background: var(--overview-bg); padding: 18px 20px; }
+dl > div:last-child { text-align: right; }
+dl > div:nth-child(2) { text-align: center; }
 dl > div { min-width: 0; }
 dt, dd:last-child { font-size: 13px; color: var(--overview-muted); }
 dd:nth-child(2) { font: 600 19px/1.25 var(--data-font); margin: 5px 0 4px; overflow-wrap: anywhere; }
@@ -111,16 +108,16 @@ dd:last-child, dt span { font-size: 12px; }
 @container (max-width: 425px) { strong { font-size: 36px; } }
 @container (max-width: 310px) { strong { font-size: 30px; } }
 @media (min-width: 921px) and (max-height: 800px) {
-  .overview { padding-block: 7px 19px; }
+  .overview { padding-top: 7px; }
   header { margin-bottom: 6px; }
-  .overview-body { row-gap: 14px; }
+  dl { padding-block: 12px; }
 }
 @media (max-width: 920px) {
-  .overview { padding: 9px 0 20px; }
+  .overview { padding-top: 9px; }
   header { margin-bottom: 8px; }
-  .overview-body { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
-  dl > div:last-child { text-align: right; }
-  dl > div:nth-child(2) { text-align: center; }
+  .overview-body { grid-template-columns: minmax(0, 1fr); }
+  .equity { margin-bottom: 16px; }
+  dl { padding: 14px 12px; }
 }
 @media (max-width: 520px) {
   .report-date { gap: 5px; font-size: 12px; }

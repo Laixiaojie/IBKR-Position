@@ -20,13 +20,19 @@ const points = computed(() => {
   }));
 });
 const line = computed(() => points.value.map((point, i) => `${i ? 'L' : 'M'}${point.x},${point.y}`).join(' '));
-const area = computed(() => points.value.length > 1 ? `${line.value} L${points.value.at(-1).x},110 L${points.value[0].x},110 Z` : '');
+const area = computed(() => {
+  const coords = points.value.map(({ x, y }) => `${x / 360 * 100}% ${y / 110 * 100}%`);
+  return `polygon(0 100%, 0 ${points.value[0].y / 110 * 100}%, ${coords.join(', ')}, 100% ${points.value.at(-1).y / 110 * 100}%, 100% 100%)`;
+});
 const active = computed(() => selected.value === null ? null : points.value[selected.value]);
 const marker = computed(() => active.value ?? points.value.at(-1));
 function select(event) {
   const rect = event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - rect.left) / rect.width * 360;
   selected.value = points.value.reduce((nearest, point, index, list) => Math.abs(point.x - x) < Math.abs(list[nearest].x - x) ? index : nearest, 0);
+}
+function leave(event) {
+  if (event.pointerType !== 'touch') selected.value = null;
 }
 function step(direction) {
   selected.value = Math.max(0, Math.min(points.value.length - 1, (selected.value ?? points.value.length - 1) + direction));
@@ -43,17 +49,14 @@ function step(direction) {
     <div v-if="points.length" class="trend-plot" tabindex="0" role="group" :aria-label="t('trendNavigation')"
       @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)" @keydown.home.prevent="selected = 0"
       @keydown.end.prevent="selected = points.length - 1" @keydown.esc="selected = null"
-      @focus="selected = points.length - 1" @blur="selected = null">
+      @focus="selected ??= points.length - 1" @blur="selected = null">
+      <div v-if="points.length > 1" class="trend-area" :style="{ clipPath: area }" aria-hidden="true">
+        <svg viewBox="0 0 360 110" preserveAspectRatio="none" class="trend-dots">
+          <path v-for="width in [24, 52, 84, 120]" :key="width" :d="line" :stroke-width="width" />
+        </svg>
+      </div>
       <svg viewBox="0 0 360 110" preserveAspectRatio="none" aria-hidden="true"
-        @pointermove="select" @pointerdown="select" @pointerleave="selected = null">
-        <defs>
-          <linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="currentColor" stop-opacity=".2" />
-            <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
-          </linearGradient>
-        </defs>
-        <path d="M0 10 H360 M0 55 H360 M0 100 H360" class="trend-guide grid-lines" />
-        <path v-if="area" :d="area" class="trend-area" />
+        @pointermove="select" @pointerdown="select" @pointerleave="leave">
         <path v-if="points.length > 1" :d="line" class="trend-line" />
         <path v-if="active" :d="`M${active.x},2 V108`" class="trend-guide" />
       </svg>
@@ -69,17 +72,22 @@ function step(direction) {
 </template>
 
 <style scoped>
-.equity-trend { grid-column: 2; grid-row: 1 / 3; color: var(--accent); display: flex; flex-direction: column; gap: 6px; }
+.equity-trend { grid-column: 2; color: var(--accent); display: flex; flex-direction: column; }
+.trend-caption { margin-bottom: 6px; }
+.trend-dates { padding: 6px 12px 0; background: var(--overview-bg); }
 .trend-caption, .trend-dates { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--overview-muted); font-size: 12px; }
 .trend-dates.single { justify-content: center; }
 h3 { font-size: 14px; font-weight: 500; }
 .trend-plot { position: relative; flex: 1; min-height: 110px; border-radius: 4px; }
 svg { position: absolute; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
-.trend-area { fill: url(#trend-fill); }
+.trend-area { position: absolute; inset: 0; background: var(--overview-bg); pointer-events: none; }
+/* Fixed-size dots remain round even when the chart stretches. */
+.trend-dots { mask-image: radial-gradient(circle, #000 .85px, transparent 1.25px); mask-size: 5px 5px; }
+.trend-dots path { fill: none; stroke: currentColor; stroke-opacity: .15; stroke-linejoin: round; stroke-linecap: round; }
 .trend-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .trend-dot { position: absolute; width: 10px; height: 10px; background: currentColor; border: 2px solid var(--overview-bg); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-.trend-guide { stroke: currentColor; stroke-dasharray: 3 4; opacity: .5; vector-effect: non-scaling-stroke; }
-.grid-lines { opacity: .16; }
+.trend-guide { stroke: currentColor; stroke-dasharray: .1 5; stroke-width: 2; stroke-linecap: round; opacity: .5; vector-effect: non-scaling-stroke; }
+.trend-dot { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 13%, transparent); }
 .trend-empty { flex: 1; display: grid; place-items: center; color: var(--overview-muted); font-size: 13px; min-height: 60px; }
 @media (max-width: 920px) {
   .equity-trend { grid-column: 1; grid-row: auto; }
