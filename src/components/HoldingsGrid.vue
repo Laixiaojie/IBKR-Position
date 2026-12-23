@@ -13,6 +13,31 @@ const props = defineProps({
   holdings: { type: Array, default: () => [] },
   cashBalances: { type: Array, default: () => [] }
 });
+// Five rows per glyph, with one blank column between characters.
+const glyphs = {
+  0: '111/101/101/101/111', 1: '010/110/010/010/111',
+  2: '111/001/111/100/111', 3: '111/001/111/001/111',
+  4: '101/101/111/001/001', 5: '111/100/111/001/111',
+  6: '111/100/111/101/111', 7: '111/001/010/010/010',
+  8: '111/101/111/101/111', 9: '111/101/111/001/111',
+  '.': '0/0/0/0/1', '%': '10001/00010/00100/01000/10001', '-': '000/000/111/000/000'
+};
+
+function dotLabel(text) {
+  let path = '', offset = 0;
+  for (const char of text) {
+    if (!glyphs[char]) return null;
+    const rows = glyphs[char].split('/');
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] === '1') path += `M${offset + x + .5} ${y + .5}h.001`;
+      }
+    });
+    offset += rows[0].length + 1;
+  }
+  return { path, viewBox: `0 0 ${offset - 1} 5` };
+}
+
 const positions = computed(() => {
   const usd = props.cashBalances.find(cash => cash.currencyPrimary === "USD");
   const items = props.holdings.map(holding => {
@@ -29,7 +54,8 @@ const positions = computed(() => {
   const total = items.reduce((sum, item) => sum + item.value, 0);
   return items.map(item => {
     const weight = total > 0 ? item.value / total : 0;
-    return { ...item, allocation: formatPercent(weight), fill: `${Math.max(0, Math.min(1, weight)) * 100}%` };
+    const allocation = formatPercent(weight);
+    return { ...item, allocation, dots: dotLabel(allocation), fill: `${Math.max(0, Math.min(1, weight)) * 100}%` };
   });
 });
 const track = ref(null);
@@ -258,7 +284,6 @@ function trackScroll() {
       :aria-roledescription="t('slide')"
       :aria-label="numbersHidden ? holding.symbol : `${index % positions.length + 1} / ${positions.length} · ${holding.symbol}`"
     >
-      <div class="allocation-fill" aria-hidden="true"></div>
       <div class="allocation-ticks" aria-hidden="true"></div>
       <div class="holding-content">
         <h3 class="stock-symbol" :class="{ 'long-symbol': holding.symbol.length > 4 }">{{ holding.symbol }}</h3>
@@ -269,7 +294,12 @@ function trackScroll() {
         <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(signed(holding.returnRate, formatPercent)) }}</div>
         <div class="holding-value" :aria-label="holding.isCash ? t('cash') : t('pnl')">{{ displayNumber(holding.isCash ? formatMoney(holding.value) : signed(holding.profit, formatMoney)) }}</div>
       </div>
-      <span class="allocation-label" :aria-label="`${t('allocation')} ${displayNumber(holding.allocation)}`">{{ displayNumber(holding.allocation) }}</span>
+      <span class="allocation-label" role="img" :aria-label="`${t('allocation')} ${displayNumber(holding.allocation)}`">
+        <svg v-if="!numbersHidden && holding.dots" :viewBox="holding.dots.viewBox" aria-hidden="true">
+          <path :d="holding.dots.path" stroke="currentColor" stroke-width=".83" stroke-linecap="round" />
+        </svg>
+        <template v-else>{{ displayNumber(holding.allocation) }}</template>
+      </span>
     </article>
   </section>
 </template>
@@ -293,12 +323,12 @@ function trackScroll() {
   --ink: var(--text);
   --change: var(--ink);
   --paper: var(--panel);
-  --scale-inset: 7px;
-  --label-bottom: clamp(5px, var(--weight), calc(100% - 25px));
+  --scale-inset: 4px;
+  --peak: clamp(14px, calc(100% - var(--weight)), calc(100% - 14px));
   position: relative;
   flex: 0 0 clamp(128px, calc((100% + 12px) / var(--slots) - 12px), 156px);
   min-width: 0;
-  aspect-ratio: 0.618;
+  aspect-ratio: 0.618 / 0.85;
   overflow: hidden;
   isolation: isolate;
   container-type: inline-size;
@@ -316,42 +346,34 @@ function trackScroll() {
 .cash-position { --ink: var(--gold-ink); --paper: var(--gold-surface); }
 .allocation-ticks {
   position: absolute;
-  inset: 0 var(--scale-inset) 0 auto;
-  width: 30px;
+  inset: 0 0 0 auto;
+  width: 34px;
   color: var(--change);
-  opacity: .5;
-  background: repeating-linear-gradient(to top, transparent 0 6px, currentColor 6px 7px);
-  /* Keep a short ruler and taper its left edge around the label. */
-  --peak: calc(100% - var(--label-bottom) - 10px);
-  clip-path: polygon(100% 0, 100% 100%, 26px 100%,
-    26px calc(var(--peak) + 56px), 24px calc(var(--peak) + 40px),
-    18px calc(var(--peak) + 28px), 0 calc(var(--peak) + 10px),
-    0 calc(var(--peak) - 10px), 18px calc(var(--peak) - 28px),
-    24px calc(var(--peak) - 40px), 26px calc(var(--peak) - 56px), 26px 0);
-  mask-image: linear-gradient(to bottom, #000 calc(var(--peak) - 10px), transparent 0,
-    transparent calc(var(--peak) + 10px), #000 0);
+  opacity: .54;
   z-index: -1;
 }
-.allocation-fill {
-  position: absolute;
-  inset: auto 0 0;
-  height: var(--weight);
-  background: color-mix(in srgb, var(--change) 9%, transparent);
-  mask-image: linear-gradient(to right, #0006, #000 82%);
-  z-index: -1;
-}
-.allocation-fill::before {
+/* Each arc spans the space between the percentage and its own card edge. */
+.allocation-ticks::before, .allocation-ticks::after {
   content: '';
-  display: block;
-  height: 1px;
-  background: linear-gradient(to right, transparent 60%, var(--change));
-  opacity: .32;
+  position: absolute;
+  inset: 0 0 calc(100% - var(--peak) + 10px);
+  background: radial-gradient(circle at 3px 2px, currentColor .85px, transparent 1.25px) right bottom / 4px 4px;
+  mask-image: radial-gradient(ellipse 32px 100% at left top, transparent 92%, #000 102%);
+}
+.allocation-ticks::after {
+  inset: calc(var(--peak) + 10px) 0 0;
+  transform: scaleY(-1);
 }
 .allocation-label {
   position: absolute;
-  bottom: var(--label-bottom);
+  top: var(--peak);
   right: var(--scale-inset);
-  font: 600 11px/20px var(--data-font);
+  transform: translateY(-50%);
+  font: 600 11px/1 var(--data-font);
+}
+.allocation-label svg { display: block; height: 10px; max-width: 40px; }
+@media (max-resolution: 1.5dppx) {
+  .allocation-label path { stroke-width: 1; }
 }
 .holding-content, .holding-totals {
   padding: 14px 50px 0 15px;
@@ -368,7 +390,6 @@ function trackScroll() {
   .stock-symbol { font-size: 21px; }
   .stock-symbol.long-symbol { font-size: 17px; }
   .holding-value { font-size: clamp(12px, calc((100cqi - 55px) / 7.5), 17px); }
-  .allocation-label { font-size: 10px; }
 }
 @container (max-width: 148px) {
   .holding-content, .holding-totals { padding-inline: 10px 39px; }
