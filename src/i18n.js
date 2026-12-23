@@ -44,7 +44,6 @@ const messages = {
   dailyProfitNote: ["报表日净值减去此前最近一条已保存净值，包含入金、出金影响。", "Report-date equity minus the latest earlier saved equity, including deposits and withdrawals."],
   cost: ["成本", "Cost"], fxProfit: ["汇率盈亏", "FX P/L"], fxNote: ["按成本汇率估算", "At your cost FX rate"],
   holdings: ["持仓", "Positions"], carousel: ["持仓轮播", "Positions carousel"], slide: ["持仓卡片", "Position card"],
-  previousPosition: ["上一个持仓", "Previous position"], nextPosition: ["下一个持仓", "Next position"],
   cash: ["现金余额", "Cash balance"], shares: ["股", "shares"], allocation: ["持仓占比", "Allocation"],
   pnl: ["未实现盈亏金额", "Unrealized P/L"], pnlPercent: ["未实现盈亏百分比", "Unrealized return"],
   emptyHoldings: ["暂无持仓", "No positions"], trades: ["交易记录", "Trade history"],

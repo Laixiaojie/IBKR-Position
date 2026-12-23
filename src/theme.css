@@ -22,9 +22,9 @@
   --loss-soft: #fbe8e0;
   --overview-bg: #e8f1ef;
   --overview-muted: #4d6863;
-  --holding-gain-surface: linear-gradient(140deg, #e5f6eb, #cce7d9);
-  --holding-loss-surface: linear-gradient(140deg, #fff0e8, #f6d9d1);
-  --gold-surface: linear-gradient(126deg, #ecce91, #fbebbe 32%, #f5dfab 55%, #fbebc4 70%, #eacf91);
+  --holding-gain-surface: #f0f8f4;
+  --holding-loss-surface: #fdf3f2;
+  --gold-surface: #faf5e8;
   --gold-ink: #60441d;
   --landscape-tint: transparent;
   --shadow: 0 22px 64px #1a383929, 0 3px 12px #122b2912;
@@ -51,9 +51,9 @@
   --loss-soft: #503731;
   --overview-bg: #1a3031;
   --overview-muted: #aec9c5;
-  --holding-gain-surface: linear-gradient(140deg, #294a40, #1b372e);
-  --holding-loss-surface: linear-gradient(140deg, #543935, #392829);
-  --gold-surface: linear-gradient(126deg, #51432c, #74613a 32%, #594a2d 55%, #75673f 70%, #51432c);
+  --holding-gain-surface: #203932;
+  --holding-loss-surface: #3b2d2e;
+  --gold-surface: #403724;
   --gold-ink: #ffedc9;
   --landscape-tint: #0c2439aa;
   --shadow: 0 20px 64px #00141259;

@@ -2,7 +2,7 @@
 import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { formatNumber, formatPercent, numeric, signed } from "../format.js";
-import { ChartPie, ChevronLeft, ChevronRight } from "../icons.js";
+import { ChartPie } from "../icons.js";
 import { usePrivacy } from "../usePrivacy.js";
 import { useCurrency } from "../useCurrency.js";
 
@@ -236,10 +236,6 @@ function trackScroll() {
 <template>
   <div class="section-head">
     <h2><ChartPie aria-hidden="true" />{{ t('holdings') }}<span v-if="!numbersHidden" class="count">{{ positions.length }}</span></h2>
-    <div v-if="looping" class="controls" @pointerenter="hovering = true" @pointerleave="hovering = false">
-      <button type="button" class="icon-button" :aria-label="t('previousPosition')" :title="t('previousPosition')" @click="moveCard(-1)"><ChevronLeft aria-hidden="true" /></button>
-      <button type="button" class="icon-button" :aria-label="t('nextPosition')" :title="t('nextPosition')" @click="moveCard(1)"><ChevronRight aria-hidden="true" /></button>
-    </div>
   </div>
 
   <section ref="track" class="position-carousel" :aria-label="t('carousel')"
@@ -279,9 +275,8 @@ function trackScroll() {
 </template>
 
 <style scoped>
-.controls { display: flex; margin-right: -12px; }
 .position-carousel {
-  --slots: 5;
+  --slots: 7;
   display: flex;
   gap: 12px;
   overflow-x: auto;
@@ -299,42 +294,42 @@ function trackScroll() {
   --change: var(--ink);
   --paper: var(--panel);
   --scale-inset: 7px;
-  --label-bottom: clamp(0px, var(--weight), calc(100% - 21px));
+  --label-bottom: clamp(5px, var(--weight), calc(100% - 25px));
   position: relative;
-  flex: 1 0 calc((100% + 12px) / var(--slots) - 12px);
+  flex: 0 0 clamp(128px, calc((100% + 12px) / var(--slots) - 12px), 156px);
   min-width: 0;
-  min-height: 194px;
+  aspect-ratio: 0.618;
   overflow: hidden;
   isolation: isolate;
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 18px;
+  gap: 10px;
   background: var(--paper);
   color: var(--ink);
-  border-radius: 16px;
+  border-radius: 14px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--change) 16%, transparent);
 }
 .up { --change: var(--gain); --paper: var(--holding-gain-surface); }
 .down { --change: var(--loss); --paper: var(--holding-loss-surface); }
 .cash-position { --ink: var(--gold-ink); --paper: var(--gold-surface); }
-.cash-position::before {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-radius: 12px;
-  background: repeating-linear-gradient(0deg, #fff8d711 0 1px, transparent 1px 3px);
-  z-index: -2;
-}
 .allocation-ticks {
   position: absolute;
   inset: 0 var(--scale-inset) 0 auto;
-  width: 7px;
-  background: repeating-linear-gradient(to top, transparent 0 9px, currentColor 9px 10px);
-  opacity: .3;
-  mask-image: linear-gradient(to top, #000 calc(var(--label-bottom) - 2px), transparent calc(var(--label-bottom) - 2px), transparent calc(var(--label-bottom) + 22px), #000 calc(var(--label-bottom) + 22px));
+  width: 30px;
+  color: var(--change);
+  opacity: .5;
+  background: repeating-linear-gradient(to top, transparent 0 6px, currentColor 6px 7px);
+  /* Keep a short ruler and taper its left edge around the label. */
+  --peak: calc(100% - var(--label-bottom) - 10px);
+  clip-path: polygon(100% 0, 100% 100%, 26px 100%,
+    26px calc(var(--peak) + 56px), 24px calc(var(--peak) + 40px),
+    18px calc(var(--peak) + 28px), 0 calc(var(--peak) + 10px),
+    0 calc(var(--peak) - 10px), 18px calc(var(--peak) - 28px),
+    24px calc(var(--peak) - 40px), 26px calc(var(--peak) - 56px), 26px 0);
+  mask-image: linear-gradient(to bottom, #000 calc(var(--peak) - 10px), transparent 0,
+    transparent calc(var(--peak) + 10px), #000 0);
   z-index: -1;
 }
 .allocation-fill {
@@ -356,39 +351,33 @@ function trackScroll() {
   position: absolute;
   bottom: var(--label-bottom);
   right: var(--scale-inset);
-  font: 600 12px/20px var(--data-font);
+  font: 600 11px/20px var(--data-font);
 }
 .holding-content, .holding-totals {
-  padding: 18px 52px 0 17px;
+  padding: 14px 50px 0 15px;
   overflow-wrap: anywhere;
 }
-.stock-symbol { font: 700 26px/1.15 var(--title-font); }
-.stock-symbol.long-symbol { font-size: 21px; }
-.stock-price, .holding-quantity { margin-top: 6px; font-size: 13px; opacity: .8; }
-.holding-totals { padding-block: 0 18px; color: var(--change); font: 600 20px/1.3 var(--data-font); }
-.holding-change { margin-bottom: 4px; font-size: 14px; }
+.stock-symbol { font: 700 22px/1.15 var(--title-font); }
+.stock-symbol.long-symbol { font-size: 19px; }
+.stock-price, .holding-quantity { margin-top: 4px; font-size: 12px; opacity: .75; }
+.holding-totals { padding-block: 0 14px; color: var(--change); font: 700 20px/1.2 var(--data-font); font-variant-numeric: tabular-nums; }
+.holding-change { margin-bottom: 3px; font-size: 13px; font-weight: 600; }
+.holding-value { font-size: clamp(13px, calc((100cqi - 65px) / 7.5), 20px); }
 @container (max-width: 192px) {
   .holding-content, .holding-totals { padding-inline: 13px 42px; }
   .stock-symbol { font-size: 21px; }
   .stock-symbol.long-symbol { font-size: 17px; }
-  .stock-price, .holding-quantity { font-size: 12px; }
-  .holding-value { font-size: 16px; }
-  .holding-change { font-size: 13px; }
+  .holding-value { font-size: clamp(12px, calc((100cqi - 55px) / 7.5), 17px); }
   .allocation-label { font-size: 10px; }
 }
 @container (max-width: 148px) {
   .holding-content, .holding-totals { padding-inline: 10px 39px; }
   .stock-symbol { font-size: 18px; }
   .stock-symbol.long-symbol { font-size: 15px; }
-  .holding-value { font-size: 13px; }
 }
-@media (min-width: 921px) and (max-height: 800px) { .holding { min-height: 164px; } }
-@media (max-width: 1020px) { .position-carousel { --slots: 4; } }
-@media (max-width: 820px) { .position-carousel { --slots: 3.5; } }
-@media (max-width: 650px) { .position-carousel { --slots: 3; } }
-@media (max-width: 540px) {
-  .position-carousel { --slots: 2.5; }
-  .holding { min-height: 183px; }
-}
-@media (max-width: 374px) { .position-carousel { --slots: 2.15; } }
+@media (max-width: 1020px) { .position-carousel { --slots: 6; } }
+@media (max-width: 890px) { .position-carousel { --slots: 5; } }
+@media (max-width: 740px) { .position-carousel { --slots: 4; } }
+@media (max-width: 600px) { .position-carousel { --slots: 3; } }
+@media (max-width: 470px) { .position-carousel { --slots: 2.5; } }
 </style>
