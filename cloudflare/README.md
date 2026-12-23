@@ -39,7 +39,7 @@ Worker 只转发请求，不使用数据库、KV 或定时任务，也无需配�
 
 `wrangler.jsonc` 开启 `workers_dev`，`triggers.crons` 为空，未声明 D1。`ALLOWED_ORIGINS` 包含 GitHub Pages 的源 `https://laixiaojie.github.io` 及本机 5173/4173 端口。源不包含 `/IBKR-Position/` 路径；使用自定义域名时修改列表并重新部署。
 
-前端默认使用以上 Worker 地址，可用构建变量 `VITE_FLEX_PROXY_URL` 覆盖。它是公开 URL，不能包含 Token。GitHub Pages 仅托管前端，不依赖 Vite 服务端或 Flask。
+前端默认使用以上 Worker 地址，可用构建变量 `VITE_FLEX_PROXY_URL` 覆盖。它是公开 URL，不能包含 Token。GitHub Pages 仅托管前端静态文件。
 
 ## 本地部署与验证
 

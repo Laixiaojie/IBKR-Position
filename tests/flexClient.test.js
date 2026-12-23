@@ -21,6 +21,21 @@ test("parses reordered/repeated headers, cash, trades, missing fields and FIFO l
   assert.deepEqual(parseStatement("Symbol|Quantity|PositionValue\n").holdings, []);
 });
 
+test("preserves reported FIFO profit and zero with extra columns and no trades", () => {
+  const report = parseStatement(`CurrencyPrimary|NetCashBalanceSLB
+BASE_SUMMARY|100
+HKD|-0.01
+USD|100.01
+Symbol|Quantity|MarkPrice|PositionValue|CostBasisMoney|Weight|FifoPnlUnrealized
+AAA|2|50|100|80|0|19.99
+BBB|3|100|300|300|0|0
+Buy/Sell|Symbol|TradePrice|Quantity|Weight`);
+  assert.equal(report.cashBalances.length, 3);
+  assert.deepEqual(report.holdings.map(row => row.fifoPnlUnrealized), [19.99, 0]);
+  assert.equal(report.holdings[1].weight, .75);
+  assert.deepEqual(report.trades, []);
+});
+
 test("rejects XML errors and unsupported content rather than showing an empty account", () => {
   for (const text of [pending, "", "<html>Unavailable</html>", "Symbol,Quantity,PositionValue\nAAA,2,100"])
     assert.throws(() => parseStatement(text), { code: "directFormat" });

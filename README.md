@@ -13,13 +13,13 @@ npm ci
 npm run dev
 ```
 
-打开 Vite 输出的本地地址。开发和正式页面都使用 Cloudflare 转发，不需要启动 Flask。默认允许本机 `localhost` / `127.0.0.1` 的 5173 和 4173 端口。
+打开 Vite 输出的本地地址。开发和正式页面都使用 Cloudflare Worker 转发请求。默认允许本机 `localhost` / `127.0.0.1` 的 5173 和 4173 端口。
 
 ## 使用构建后的页面
 
 运行 `npm run build`，将 `dist` 部署到静态托管，或运行 `npm run preview` 本地预览。GitHub Pages 工作流会自动构建发布。更换 Worker 地址时，在构建环境设置公开地址 `VITE_FLEX_PROXY_URL=https://你的Worker域名`；更换前端域名时同步更新 Worker 的 `ALLOWED_ORIGINS`。不要将 Token 或 Query ID 放入 Vite 环境变量。
 
-仓库中的 `server.py` 为保留的旧版 Flask 接口，当前页面不再请求它。
+运行 `node --test` 执行前端和 Worker 的回归测试。
 
 浏览器缺少 Flex Token 或 Query ID 时显示登录弹框。点击右上角关闭图标可回到主页，点击头像可再次打开弹框。点击“保存”会将 Token、Query ID 和成本汇率写入当前站点的本地存储，不发起查询。没有报表时，点击主页“查询报表”获取真实数据；有报表时使用总资产卡片右上角的刷新按钮。再次打开页面不会自动查询。头像弹框可查看或修改已保存的凭据及成本汇率。
 
