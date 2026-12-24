@@ -9,12 +9,14 @@ import { useCurrency } from "../useCurrency.js";
 
 const props = defineProps({ trades: Array });
 const { displayNumber, numbersHidden } = usePrivacy();
-const { currency, formatMoney } = useCurrency();
+const { formatMoney } = useCurrency();
+// 用报表原始日期和时间倒序排列，避免显示格式影响排序，也不改变传入数组的顺序。
 const sortedTrades = computed(() => props.trades.map(trade => ({
   ...trade,
   direction: trade.side.toLowerCase(),
   timestamp: `${trade.tradeDate || ''} ${trade.dateTime || ''}`,
   date: reportDay(trade.tradeDate) || trade.tradeDate,
+  // Flex 的日期和时间以分号分隔，时间列只取后半段 HHmmss。
   time: trade.dateTime?.split(';')[1]?.replace(/^(\d{2})(\d{2})(\d{2})$/, '$1:$2:$3')
 })).sort((a, b) => b.timestamp.localeCompare(a.timestamp)));
 </script>
@@ -22,7 +24,6 @@ const sortedTrades = computed(() => props.trades.map(trade => ({
 <template>
   <div class="section-head">
     <h2><Rows3 aria-hidden="true" />{{ t('trades') }}<span v-if="!numbersHidden" class="count">{{ trades.length }}</span></h2>
-    <span>{{ currency }}</span>
   </div>
   <section class="trades" :aria-label="t('trades')">
     <table v-if="trades.length">

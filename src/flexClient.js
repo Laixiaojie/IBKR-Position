@@ -16,7 +16,7 @@ function failure(code, stage) {
   return error;
 }
 
-// Matches the pipe-delimited Flex Query format used by the proxy.
+// Flex 报表用竖线分隔字段。每遇到一组必需列名，就切换数据段并重新记录列顺序。
 export function parseStatement(text) {
   const result = { cashBalances: [], holdings: [], trades: [] };
   let section, headers;
@@ -50,6 +50,7 @@ export function flexDateRange(now = new Date(), selectedDate = "", selectedStart
     }
     if ([0, 6].includes(to.getDay())) throw failure("weekendEndDate");
   }
+  // 默认从上月同日开始；上月没有这一天时取月末，避免日期自动溢出到下个月。
   let from = new Date(to.getFullYear(), to.getMonth() - 1, 1);
   from.setDate(Math.min(to.getDate(), new Date(to.getFullYear(), to.getMonth(), 0).getDate()));
   if (selectedStart) {
@@ -60,13 +61,14 @@ export function flexDateRange(now = new Date(), selectedDate = "", selectedStart
       throw failure("invalidDateRange");
     }
   }
+  // 用本地年月日换算 UTC 日序号，避免夏令时让相邻两天相差 23 或 25 小时。
   const utcDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
   if (utcDay(to) - utcDay(from) + 1 > 365) throw failure("dateRangeTooLong");
   const format = date => `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, "0")}${String(date.getDate()).padStart(2, "0")}`;
   return { fromDate: format(from), toDate: format(to) };
 }
 
-// Only read protocol control fields. Never use the response URL or display raw XML/token.
+// 只提取协议控制字段，不跟随响应中的 URL，也不向用户展示原始 XML 或令牌。
 const field = (text, name) => text.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`, "i"))?.[1] || "";
 
 export async function fetchFrontendStatement(credentials, { fetcher = fetch, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = new Date(), proxyBase = proxyOrigin, history = [], currentReport = null } = {}) {
@@ -74,11 +76,11 @@ export async function fetchFrontendStatement(credentials, { fetcher = fetch, wai
   const requestedDay = reportDay(dates.toDate);
   const alreadyRecorded = reportDay(currentReport?.toDate) === requestedDay
     || history.some(item => reportDay(item?.date) === requestedDay && typeof item?.value === "number" && Number.isFinite(item.value));
+  // 已有该日记录时改查最近一个已结束的工作日，仍需发起网络请求。
   if (alreadyRecorded) {
     const latest = flexDateRange(now).toDate;
     dates = { fromDate: latest, toDate: latest };
   }
-  // History selects the request date; it never replaces a fresh network query.
   async function request(endpoint, query) {
     const params = new URLSearchParams({ t: credentials.token, q: query, v: "3" });
     if (endpoint === "SendRequest") {
@@ -103,6 +105,7 @@ export async function fetchFrontendStatement(credentials, { fetcher = fetch, wai
   if (field(send, "Status") !== "Success" || !/^\d+$/.test(referenceCode)) {
     throw failure(field(send, "ErrorCode") ? `IBKR ${field(send, "ErrorCode")}` : "directResponse", "SendRequest");
   }
+  // 报表异步生成，用同一引用码逐步延长轮询间隔，避免重复提交生成请求。
   for (let attempt = 0; attempt < 6; attempt++) {
     await wait(2000 + attempt * 1000);
     const rawStatement = await request("GetStatement", referenceCode);

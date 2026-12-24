@@ -14,6 +14,7 @@ const points = computed(() => {
   const values = props.history.map(item => item.value);
   const low = Math.min(...values), high = Math.max(...values);
   const start = Date.parse(props.history[0].date), end = Date.parse(props.history.at(-1).date);
+  // 横轴按实际日期间隔排布。只有一天或净值不变时，对应坐标居中，避免除以零。
   return props.history.map(item => ({ ...item,
     x: end === start ? 180 : 6 + (Date.parse(item.date) - start) / (end - start) * 348,
     y: high === low ? 55 : 99 - (item.value - low) / (high - low) * 88
@@ -81,7 +82,7 @@ h3 { font-size: 14px; font-weight: 500; }
 .trend-plot { position: relative; flex: 1; min-height: 110px; border-radius: 4px; }
 svg { position: absolute; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
 .trend-area { position: absolute; inset: 0; background: var(--overview-bg); pointer-events: none; }
-/* Fixed-size dots remain round even when the chart stretches. */
+/* 固定圆点尺寸，避免图表拉伸时圆点变成椭圆。 */
 .trend-dots { mask-image: radial-gradient(circle, #000 .85px, transparent 1.25px); mask-size: 5px 5px; }
 .trend-dots path { fill: none; stroke: currentColor; stroke-opacity: .15; stroke-linejoin: round; stroke-linecap: round; }
 .trend-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }

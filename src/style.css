@@ -52,11 +52,11 @@ button[aria-busy="true"] { cursor: wait; }
   font-size: 15px;
 }
 .wordmark { display: flex; align-items: center; gap: 10px; font: 700 21px/1.25 var(--title-font); }
-.wordmark::before {
+.access-brand .wordmark::before {
   content: "";
   width: 36px;
   height: 36px;
-  background: url('/journal.svg') center / contain no-repeat;
+  background: url('/journal.svg?v=6') center / contain no-repeat;
   flex-shrink: 0;
 }
 .landscape, .access-page::backdrop {

@@ -1,7 +1,7 @@
 import { mergeEquityHistory } from './equityHistory.js';
 import { fetchFrontendStatement } from './flexClient.js';
 
-// Full NYSE closures only. Update from https://www.nyse.com/trade/hours-calendars
+// 只列出纽交所全天休市日，不含提前收市日。更新依据：https://www.nyse.com/trade/hours-calendars
 const closures = new Set([
   '2025-12-25',
   '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25',
@@ -30,7 +30,7 @@ export async function refreshHistory(credentials, history, onReport, { now = new
     if (known.has(day)) continue;
     let report;
     try {
-      // Finish polling this exact day before starting the next SendRequest.
+      // 逐日串行补查，等当日报表轮询结束后再提交下一个请求。
       report = await fetchFrontendStatement({ ...credentials, fromDate: day, toDate: day }, { now, fetcher, wait });
     } catch (error) {
       failures.push({ day, error });

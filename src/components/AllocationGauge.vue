@@ -10,7 +10,7 @@ const allocation = computed(() => displayNumber(formatPercent(props.weight)));
 const dots = computed(() => numbersHidden.value ? null : dotLabel(allocation.value.replace('%', '')));
 const fill = computed(() => `${Math.max(0, Math.min(1, props.weight)) * 100}%`);
 
-// Five rows per glyph, with one blank column between characters.
+// 每个字符用五行点阵表示，字符之间留一列空白。
 const glyphs = {
   0: '111/101/101/101/111', 1: '010/110/010/010/111',
   2: '111/001/111/100/111', 3: '111/001/111/001/111',
@@ -26,7 +26,7 @@ function dotLabel(text) {
     if (!glyphs[char]) return null;
     glyphs[char].split('/').forEach((bits, y) => { rows[y] += bits + '0'; });
   }
-  // The empty cells form the digits; keep a solid row above and below.
+  // 数字由留白构成，上下各补一整行圆点，让字符轮廓完整。
   const width = Math.max(18, rows[0].length + 1);
   const left = Math.ceil((width - rows[0].length + 1) / 2);
   let path = '';
@@ -71,7 +71,7 @@ function dotLabel(text) {
   color: var(--change);
   z-index: -1;
 }
-/* Each arc spans the space between the percentage and its own card edge. */
+/* 上下两段弧线分别从占比标签延伸到对应的卡片边缘。 */
 .allocation-ticks::before, .allocation-ticks::after {
   content: '';
   position: absolute;

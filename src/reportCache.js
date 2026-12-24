@@ -8,7 +8,7 @@ function snapshot(report, fxRate, fxDate) {
     Array.isArray(report[section]) && report[section].every(row => row && typeof row === "object"
       && typeof row[label] === "string" && Object.values(row).every(value => value === null
         || typeof value === "string" || (typeof value === "number" && Number.isFinite(value)))))) return null;
-  // Persist display data only, without credentials or the duplicated raw statement.
+  // 报表缓存只保留页面展示所需的数据，不复制账户凭据和原始报表文本。
   return {
     report: {
       fromDate: reportDay(report.fromDate)?.replaceAll("-", "") ?? "",

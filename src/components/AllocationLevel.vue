@@ -1,4 +1,5 @@
 <script setup>
+// 从下往上填充 25 行，每行代表 4% 的仓位，不足一行的部分用透明度表示。
 defineProps({ weight: Number, label: String });
 </script>
 

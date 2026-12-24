@@ -41,7 +41,7 @@ const loginOpen = ref(!hasCredentials.value);
 const themeTitle = computed(() => t(theme.value === "dark" ? "lightMode" : "darkMode"));
 const busy = ref(false);
 const error = ref("");
-const avatar = ref(null);
+const accountLogo = ref(null);
 const report = ref(null);
 const equityHistory = ref([]);
 const fxRate = ref(null);
@@ -100,7 +100,7 @@ async function closeAccount() {
   loginOpen.value = false;
   error.value = "";
   await nextTick();
-  avatar.value?.focus();
+  accountLogo.value?.focus();
 }
 
 async function saveSettings(credentials, costRate) {
@@ -139,12 +139,12 @@ async function sync() {
       try { localStorage.setItem(storageKey, JSON.stringify(next)); }
       catch { warnings.add(t("saveFailed")); }
       try { saveReportCache(queryId, data, fxRate.value); }
-      catch { /* Retry with the exchange rate below. */ }
+      catch { /* 获取汇率后会再次保存，届时仍失败才提示用户。 */ }
     }
     const refreshing = Boolean(report.value);
     const hasPoint = day => equityHistory.value.some(item => item.date === day);
     if (refreshing && !hasPoint(reportDay(report.value.toDate))) savePoint(report.value);
-    // Keep an explicitly selected, unqueried range available after editing settings.
+    // 设置中指定了尚未记录的新截止日时，先查该区间，补查历史时也保留这份报表。
     const custom = credentials.toDate && !hasPoint(credentials.toDate)
       && credentials.toDate !== reportDay(report.value?.toDate);
     if (!refreshing || custom) {
@@ -180,6 +180,10 @@ async function sync() {
     <header class="topbar">
       <div class="topbar-inner page-width">
         <div class="title wordmark">
+          <button ref="accountLogo" type="button" class="account-logo" :disabled="busy" aria-haspopup="dialog"
+            :aria-label="t('account')" :title="t('account')" @click="openAccount">
+            <img src="/journal.svg?v=6" alt="" width="42" height="42">
+          </button>
           <div>
             <h1>{{ t('title') }}</h1>
             <p>{{ t('subtitle') }}</p>
@@ -191,28 +195,6 @@ async function sync() {
           </button>
           <button type="button" class="icon-button language-button" :aria-label="language === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLanguage">
             <Globe aria-hidden="true" />{{ language === 'zh' ? 'EN' : '中' }}
-          </button>
-          <button ref="avatar" type="button" class="icon-button account-avatar" :disabled="busy" :aria-label="t('account')" :title="t('account')" @click="openAccount">
-            <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true">
-              <!-- Silver-haired gentleman with gold spectacles and a bow tie. -->
-              <path fill="#252c40" d="M8 17h8v1h3v1h2v2h1v3H2v-3h1v-2h2v-1h3Z"/>
-              <path fill="#ce9978" d="M9 14h6v5H9Z"/>
-              <path fill="#edc29a" d="M8 3h8v1h2v3h1v6h-1v2h-2v2H8v-2H6v-2H5V7h1V4h2Z"/>
-              <path fill="#b9b9b7" d="M8 1h8v1h2v2h1v5h-2V5H7v4H5V4h1V2h2Z"/>
-              <path fill="#f2eee5" d="M8 1h7v1h2v1H9v1H7v2H6V3h2Zm9 3h1v3h-1Z"/>
-              <path fill="#d9d7d1" d="M7 6h3v1H7Zm7 0h3v1h-3Z"/>
-              <path fill="#ac813a" fill-rule="evenodd" d="M6 7h5v4H6Zm1 1v2h3V8Zm6-1h5v4h-5Zm1 1v2h3V8Z"/>
-              <path fill="#d0a652" d="M5 8h1v1H5Zm6 0h2v1h-2Zm7 0h1v1h-1Z"/>
-              <path fill="#34313a" d="M8 8h1v1H8Zm7 0h1v1h-1Z"/>
-              <path fill="#ce9978" d="M11 10h2v2h-2ZM7 12h2v1H7Zm8 0h2v1h-2Z"/>
-              <path fill="#f2eee5" d="M9 12h2v1h2v-1h2v2h-2v1h-2v-1H9Z"/>
-              <path fill="#8d6251" d="M11 15h2v1h-2Z"/>
-              <path fill="#f4eee5" d="M9 17h6v2h-1v5h-4v-5H9Z"/>
-              <path fill="#46516b" d="M7 18h1l2 6H7l-1-3h2Zm9 0h1l-1 3h2l-1 3h-3Z"/>
-              <path fill="#d4ad60" d="M9 18h1v1h4v-1h1v3h-1v-1h-4v1H9Z"/>
-              <path fill="#a6803e" d="M11 19h2v1h-2Z"/>
-              <path fill="#f2eee5" d="M17 21h3v1h-3Z"/>
-            </svg>
           </button>
         </div>
       </div>
@@ -249,13 +231,11 @@ main { min-height: 100dvh; }
 }
 .topbar-inner, .header-actions { display: flex; align-items: center; }
 .topbar-inner { justify-content: space-between; padding-block: 15px; }
-.title::before { width: 42px; height: 42px; }
+.account-logo { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 11px; }
+.account-logo:enabled:hover { box-shadow: 0 0 0 2px var(--accent); }
 .title h1 { font: inherit; }
 .title p { font: 12px/1.5 var(--body-font); margin-top: 2px; color: var(--muted); }
 .language-button { padding-inline: 10px; }
-.account-avatar { margin-left: 16px; overflow: hidden; border-radius: 50%; background: var(--accent-soft); border: 1px solid var(--line); }
-.account-avatar:hover { border-color: var(--accent); }
-.account-avatar svg { width: 36px; height: 36px; margin-top: 6px; }
 .dashboard { padding-bottom: 56px; }
 .dashboard .message { padding-block: 14px; }
 .landscape { display: flex; flex-direction: column; }
@@ -278,14 +258,12 @@ main { min-height: 100dvh; }
   .dashboard { padding-bottom: 30px; }
   .topbar-inner { padding-block: 10px; }
   .title { font-size: 19px; gap: 8px; }
-  .title::before { width: 36px; height: 36px; }
+  .account-logo img { width: 36px; height: 36px; }
   .title p { font-size: 11px; }
   .language-button { padding: 0; }
   .language-button .lucide { display: none; }
-  .account-avatar { margin-left: 4px; }
 }
 @media (max-width: 374px) {
-  .title::before { display: none; }
   .title p { font-size: 10px; }
 }
 </style>

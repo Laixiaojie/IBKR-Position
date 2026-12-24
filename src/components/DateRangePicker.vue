@@ -34,8 +34,7 @@ async function toggle(field, event) {
   active.value = field;
   month.value = pickerMonth(selected.value, bounds.value);
   await nextTick();
-  // Keep touch focus and scroll untouched on iOS. Mouse users should see
-  // the whole month; keyboard users should land on the selected day.
+  // 键盘打开时聚焦所选日期，鼠标打开时滚动到日历；触摸时避免干扰 iOS 的焦点和滚动。
   if (event?.detail === 0) {
     (panel.value?.querySelector('.day[aria-pressed="true"]:enabled') || panel.value?.querySelector('.day:enabled'))?.focus();
   } else if (event?.pointerType === 'mouse') {
@@ -71,8 +70,7 @@ async function moveDay(event, date) {
   panel.value?.querySelector(`[data-date="${next}"]`)?.focus();
 }
 function outside(event) {
-  // Safari can move focus back to the dialog/body during a tap or native picker.
-  // Focus is not evidence of an outside click. Only an actual pointer dismisses.
+  // Safari 操作原生选择器时可能把焦点移回弹窗或页面，不能仅凭失焦判断用户点了外部。
   const inside = event.composedPath?.().includes(root.value) || root.value?.contains(event.target);
   if (active.value && !inside) close(false);
 }

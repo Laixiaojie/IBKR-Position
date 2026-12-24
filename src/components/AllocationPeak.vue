@@ -1,5 +1,5 @@
 <script>
-// Mirror each dotted row around the tip. All cards share the same profile.
+// 以峰尖为轴上下镜像，离峰尖越远，点阵越窄、越淡。所有卡片共用这组路径。
 const pitch = 2.36;
 const rows = Array.from({ length: Math.ceil(159 / pitch) }, (_, distance) => {
   const y = distance * pitch;
@@ -15,6 +15,7 @@ const rows = Array.from({ length: Math.ceil(159 / pitch) }, (_, distance) => {
 import { computed } from 'vue';
 
 const props = defineProps({ weight: Number, label: String });
+// 画布高 173，上下各留 14，峰尖从底部的 159 移到顶部的 14。
 const peak = computed(() => 159 - 145 * props.weight);
 </script>
 

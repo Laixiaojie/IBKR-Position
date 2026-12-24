@@ -1,4 +1,5 @@
 <script setup>
+// 41 条刻度线把量程分为 40 格，每 4 格标出 10%；游标按实际比例定位，不吸附到刻度。
 defineProps({ weight: Number, label: String });
 </script>
 

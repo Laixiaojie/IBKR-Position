@@ -18,6 +18,7 @@ const gauges = [
   { id: 'ruler', name: 'allocationRuler', icon: Ruler, component: AllocationRuler },
   { id: 'level', name: 'allocationLevel', icon: Grip, component: AllocationLevel }
 ];
+// 保持选项的对象引用不变，便于用 indexOf 找到当前样式，也避免代理 Vue 组件。
 const gauge = shallowRef(gauges[0]);
 try {
   const saved = localStorage.getItem(gaugeKey);
@@ -41,6 +42,7 @@ const positions = computed(() => {
   const items = props.holdings.map(holding => {
     const value = numeric(holding.positionValue);
     const cost = numeric(holding.costBasisMoney);
+    // 报表中的 FIFO 盈亏为 0 也有效，只有缺失时才用市值减成本估算。
     const profit = numeric(holding.fifoPnlUnrealized) ?? (value !== null && cost !== null ? value - cost : null);
     return {
       symbol: holding.symbol, quantity: holding.quantity, value: value ?? 0, profit,
@@ -49,6 +51,7 @@ const positions = computed(() => {
       tone: !profit ? 'neutral' : profit > 0 ? 'up' : 'down'
     };
   }).sort((a, b) => b.value - a.value);
+  // 美元现金固定排在证券之后，但仍计入持仓占比的分母。
   items.push({ symbol: 'USD', isCash: true, value: Number(usd?.netCashBalanceSLB) || 0, tone: 'cash-position' });
   const total = items.reduce((sum, item) => sum + item.value, 0);
   return items.map(item => ({ ...item, weight: total > 0 ? item.value / total : 0 }));
@@ -60,9 +63,11 @@ const looping = ref(positions.value.length > 2);
 const cards = computed(() => {
   const items = positions.value.map(holding => ({
     ...holding,
+    // 空头或负现金可能使占比为负或超过 100%，只限制图形范围，保留实际读数。
     allocation: displayNumber(formatPercent(holding.weight)),
     gaugeFill: Math.min(1, Math.max(0, holding.weight))
   }));
+  // 复制一组卡片衔接首尾，滚动满一组后即可回到相同画面。
   return looping.value ? [...items, ...items] : items;
 });
 let frame;
@@ -84,7 +89,7 @@ let touchId = null;
 let touchStartY = 0;
 let touchAxis = null;
 
-// Measure only when layout/data changes, never in the pointermove/frame path.
+// 只在布局或数据变化时测量，避免拖动和动画每帧都触发布局计算。
 function measureTrack() {
   const element = track.value;
   if (!element) return;
@@ -162,8 +167,7 @@ onUnmounted(() => {
   resetInteraction();
 });
 function startDrag(event) {
-  // Touch has its own lifecycle below. Mixing both event streams can cancel
-  // or duplicate a finger drag when the browser takes over pointer delivery.
+  // 手指拖动由触摸事件单独处理，避免同一手势被指针事件重复处理或中途取消。
   if (!looping.value || event.pointerType === "touch" || touchCount > 0 || !event.isPrimary || event.button !== 0) return;
   dragPointer = event.pointerId;
   dragStartX = dragX = event.clientX;
@@ -175,8 +179,7 @@ function startDrag(event) {
 function drag(event) {
   if (event.pointerId !== dragPointer) return;
   dragX = event.clientX;
-  // Coalesce high-frequency input into one write per animation frame. Wrap
-  // before writing so dragging right across zero never hits the scroll clamp.
+  // 每帧只写入最后一次拖动的位置。先换算循环偏移，避免向右拖过起点时被截到 0。
   pendingScroll = loopOffset(dragStartScroll + dragStartX - dragX);
 }
 
@@ -226,8 +229,7 @@ function moveTouch(event) {
     touchAxis = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical";
   }
   if (touchAxis !== "horizontal") return;
-  // Only horizontal movement is consumed. Vertical scrolling and pinch zoom
-  // stay native. This element's touchmove listener must NOT be passive.
+  // 只接管横向拖动，纵向滚动和双指缩放交给浏览器。这里需要 preventDefault，不能用 passive。
   if (!event.cancelable) {
     touchId = null;
     pendingScroll = null;
@@ -252,8 +254,7 @@ function visibilityChanged() {
 }
 
 function trackScroll() {
-  // Allow native keyboard/wheel scrolling without feeding rounded scrollLeft
-  // values back into an active drag or the fractional autoplay accumulator.
+  // 同步键盘和滚轮产生的滚动，避免取整后的 scrollLeft 覆盖拖动位置或自动播放的小数偏移。
   if (dragPointer !== null || touchId !== null || pendingScroll !== null) return;
   const actual = track.value.scrollLeft;
   if (Math.abs(actual - offset) > 1) offset = actual;
