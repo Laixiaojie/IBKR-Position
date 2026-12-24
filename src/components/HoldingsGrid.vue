@@ -364,7 +364,6 @@ function trackScroll() {
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 12px;
   background: var(--paper);
   color: var(--text);
@@ -375,7 +374,6 @@ function trackScroll() {
 .up { --change: var(--gain); }
 .down { --change: var(--loss); }
 .cash-position { --change: var(--gold-ink); --paper: var(--gold-surface); color: var(--gold-ink); }
-.cash-position .holding-totals { margin-block: auto; }
 .holding-content, .holding-prices {
   display: flex;
   align-items: baseline;
@@ -391,5 +389,5 @@ function trackScroll() {
 .holding-totals { display: grid; gap: 3px; }
 .holding-value { font: 600 22px/1.2 var(--data-font); }
 .holding-change { font: 600 14px/1.2 var(--data-font); color: var(--change); }
-.holding-prices { font-family: var(--data-font); min-height: 33px; align-content: end; }
+.holding-prices { font-family: var(--data-font); margin-top: auto; min-height: 33px; align-content: end; }
 </style>
