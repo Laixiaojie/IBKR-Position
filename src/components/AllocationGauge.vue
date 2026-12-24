@@ -7,7 +7,7 @@ import { usePrivacy } from "../usePrivacy.js";
 const props = defineProps({ weight: { type: Number, required: true } });
 const { numbersHidden, displayNumber } = usePrivacy();
 const allocation = computed(() => displayNumber(formatPercent(props.weight)));
-const dots = computed(() => numbersHidden.value ? null : dotLabel(allocation.value));
+const dots = computed(() => numbersHidden.value ? null : dotLabel(allocation.value.replace('%', '')));
 const fill = computed(() => `${Math.max(0, Math.min(1, props.weight)) * 100}%`);
 
 // Five rows per glyph, with one blank column between characters.
@@ -17,22 +17,25 @@ const glyphs = {
   4: '101/101/111/001/001', 5: '111/100/111/001/111',
   6: '111/100/111/101/111', 7: '111/001/010/010/010',
   8: '111/101/111/101/111', 9: '111/101/111/001/111',
-  '.': '0/0/0/0/1', '%': '10001/00010/00100/01000/10001', '-': '000/000/111/000/000'
+  '.': '0/0/0/0/1', '-': '000/000/111/000/000'
 };
 
 function dotLabel(text) {
-  let path = '', offset = 0;
+  const rows = Array(5).fill('');
   for (const char of text) {
     if (!glyphs[char]) return null;
-    const rows = glyphs[char].split('/');
-    rows.forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) {
-        if (row[x] === '1') path += `M${offset + x + .5} ${y + .5}h.001`;
-      }
-    });
-    offset += rows[0].length + 1;
+    glyphs[char].split('/').forEach((bits, y) => { rows[y] += bits + '0'; });
   }
-  return { path, viewBox: `0 0 ${offset - 1} 5` };
+  // The empty cells form the digits; keep a solid row above and below.
+  const width = Math.max(18, rows[0].length + 1);
+  const left = Math.ceil((width - rows[0].length + 1) / 2);
+  let path = '';
+  for (let y = 0; y < 7; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rows[y - 1]?.[x - left] !== '1') path += `M${x + .5} ${y + .5}h.001`;
+    }
+  }
+  return { path, viewBox: `0 0 ${width} 7` };
 }
 
 </script>
@@ -42,7 +45,7 @@ function dotLabel(text) {
     <div class="allocation-ticks" aria-hidden="true"></div>
     <span class="allocation-label">
       <svg v-if="dots" :viewBox="dots.viewBox" aria-hidden="true">
-        <path :d="dots.path" stroke="currentColor" stroke-width=".83" stroke-linecap="round" />
+        <path :d="dots.path" stroke="currentColor" stroke-width=".88" stroke-linecap="round" />
       </svg>
       <template v-else>{{ allocation }}</template>
     </span>
@@ -53,40 +56,50 @@ function dotLabel(text) {
 .allocation-gauge {
   position: absolute;
   inset: 0 0 0 auto;
-  width: 44px;
+  --pitch: 2.2px;
+  --half-label: calc(3.5 * var(--pitch));
+  width: calc(18 * var(--pitch));
   pointer-events: none;
-  --scale-inset: 4px;
   --peak: clamp(14px, calc(100% - var(--weight)), calc(100% - 14px));
+  mask-image: radial-gradient(ellipse 100% 22px at right var(--peak), #000 87%, transparent 102%),
+    linear-gradient(to right, transparent 0, #000 22%);
 }
 .allocation-ticks {
   position: absolute;
   inset: 0 0 0 auto;
-  width: 34px;
+  width: 100%;
   color: var(--change);
-  opacity: .54;
   z-index: -1;
 }
 /* Each arc spans the space between the percentage and its own card edge. */
 .allocation-ticks::before, .allocation-ticks::after {
   content: '';
   position: absolute;
-  inset: 0 0 calc(100% - var(--peak) + 10px);
-  background: radial-gradient(circle at 3px 2px, currentColor .85px, transparent 1.25px) right bottom / 4px 4px;
-  mask-image: radial-gradient(ellipse 32px 100% at left top, transparent 92%, #000 102%);
+  inset: 0 0 calc(100% - var(--peak) + var(--half-label));
+  background: radial-gradient(circle, currentColor .72px, transparent 1.06px) right bottom / var(--pitch) var(--pitch);
+  mask-image: linear-gradient(to top, #000, #0005 32px),
+    radial-gradient(ellipse 100% 31px at right calc(100% + var(--half-label)), #000 68%, transparent 100%),
+    radial-gradient(ellipse 38px 100% at left top, transparent 87%, #000 103%);
+  mask-composite: intersect, add;
 }
 .allocation-ticks::after {
-  inset: calc(var(--peak) + 10px) 0 0;
+  inset: calc(var(--peak) + var(--half-label)) 0 0;
   transform: scaleY(-1);
 }
 .allocation-label {
   position: absolute;
   top: var(--peak);
-  right: var(--scale-inset);
+  right: 0;
+  width: 100%;
+  text-align: center;
+  color: var(--change);
   transform: translateY(-50%);
   font: 600 11px/1 var(--data-font);
 }
-.allocation-label svg { display: block; height: 10px; max-width: 40px; }
-@media (max-resolution: 1.5dppx) {
-  .allocation-label path { stroke-width: 1; }
+.allocation-label svg {
+  display: block;
+  width: 100%;
+  height: calc(2 * var(--half-label));
+  mask-image: radial-gradient(ellipse 100% 31px at right center, #000 86%, transparent 102%);
 }
 </style>

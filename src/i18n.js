@@ -45,6 +45,8 @@ const messages = {
   cost: ["成本", "Cost"], fxProfit: ["汇率盈亏", "FX P/L"], fxNote: ["按成本汇率估算", "At your cost FX rate"],
   holdings: ["持仓", "Positions"], carousel: ["持仓轮播", "Positions carousel"], slide: ["持仓卡片", "Position card"],
   cash: ["现金余额", "Cash balance"], allocation: ["持仓占比", "Allocation"],
+  allocationStyle: ["持仓占比样式", "Allocation style"], allocationPeak: ["点阵尖峰", "Dot peak"],
+  allocationRuler: ["标尺游标", "Scale marker"], allocationLevel: ["点阵水位", "Dot level"],
   costPrice: ["成本", "Cost"], closePrice: ["收盘", "Close"],
   positionPnl: ["持仓盈亏", "Position P/L"],
   pnl: ["未实现盈亏金额", "Unrealized P/L"], pnlPercent: ["未实现盈亏百分比", "Unrealized return"],

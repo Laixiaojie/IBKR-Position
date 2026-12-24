@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, compileScript } from '@vue/compiler-sfc';
-import { createRenderer, h, markRaw, nextTick, reactive } from 'vue';
+import { createRenderer, h, markRaw, nextTick, reactive, ref } from 'vue';
 
 // Run the actual component and its event bindings against a deterministic host.
 // This measures event/layout work, not physical iOS rendering performance.
@@ -84,6 +84,8 @@ function mount({ reducedMotion = false } = {}) {
     { symbol: 'AAA', positionValue: 100 }, { symbol: 'BBB', positionValue: 200 }
   ] });
   const app = renderer.createApp({ render: () => h(Holdings, state) });
+  const numbersHidden = ref(false);
+  app.provide('numbersHidden', numbersHidden);
   const container = new Element('main');
   app.mount(container);
   const track = container.children.find(node => node.tag === 'section');
@@ -108,7 +110,7 @@ function mount({ reducedMotion = false } = {}) {
   }
   step(); // Apply initial measurement before any gesture.
   return {
-    track, metrics, state, frames, step,
+    track, metrics, state, frames, step, numbersHidden,
     down(x = 100) { track.props.onPointerdown(pointer(x)); track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchDown(x = 100) { track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchMove,
@@ -129,6 +131,33 @@ function mount({ reducedMotion = false } = {}) {
     cleanup() { app.unmount(); Object.assign(globalThis, saved); }
   };
 }
+
+test('allocation styles switch every card without moving the carousel or revealing masked values', async () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    const buttons = ui.track.parent.children[0].children.filter(el => el.tag === 'button');
+    assert.equal(buttons.length, 1);
+    const [button] = buttons;
+    assert.equal(button.props.class, 'icon-button');
+    const gauges = ui.track.children.map(card => card.children.find(el => el.props.class === 'allocation-gauge'));
+    assert.deepEqual(gauges.map(g => g.props['aria-label']),
+      ['持仓占比 66.7%', '持仓占比 33.3%', '持仓占比 0.0%', '持仓占比 66.7%', '持仓占比 33.3%', '持仓占比 0.0%']);
+    ui.mouseDown(); ui.mouseMove(70); ui.step(); ui.mouseUp();
+    ui.numbersHidden.value = true;
+    for (const [i, style] of ['peak', 'ruler', 'level', 'peak'].entries()) {
+      if (i) button.props.onClick();
+      await nextTick(); ui.step();
+      assert.ok(button.props['aria-label'].includes(['点阵尖峰', '标尺游标', '点阵水位'][i % 3]));
+      assert.equal(ui.track.scroll, 30);
+      for (const gauge of gauges) {
+        assert.equal(gauge.firstElementChild.props.class, `allocation-${style}`);
+        assert.equal(gauge.props['aria-label'], '持仓占比 ****');
+        const text = node => node.tag === 'text' ? node.text : node.children.map(text).join('');
+        assert.equal(text(gauge), '****');
+      }
+    }
+  } finally { ui.cleanup(); }
+});
 
 test('high-frequency touch moves cause one scroll write per frame and no layout reads', () => {
   const ui = mount();

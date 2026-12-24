@@ -1,14 +1,36 @@
 <script setup>
-import AllocationGauge from "./AllocationGauge.vue";
+import AllocationPeak from "./AllocationPeak.vue";
+import AllocationRuler from "./AllocationRuler.vue";
+import AllocationLevel from "./AllocationLevel.vue";
 import { t } from "../i18n.js";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { formatNumber, formatPercent, numeric, signed } from "../format.js";
-import { ChartPie } from "../icons.js";
+import { Activity, ChartPie, Grip, Ruler } from "../icons.js";
 import { usePrivacy } from "../usePrivacy.js";
 import { useCurrency } from "../useCurrency.js";
 
 const { numbersHidden, displayNumber } = usePrivacy();
 const { formatMoney } = useCurrency();
+
+const gaugeKey = 'totalview.allocationStyle';
+const gauges = [
+  { id: 'peak', name: 'allocationPeak', icon: Activity, component: AllocationPeak },
+  { id: 'ruler', name: 'allocationRuler', icon: Ruler, component: AllocationRuler },
+  { id: 'level', name: 'allocationLevel', icon: Grip, component: AllocationLevel }
+];
+const gauge = shallowRef(gauges[0]);
+try {
+  const saved = localStorage.getItem(gaugeKey);
+  gauge.value = gauges.find(option => option.id === saved) ?? gauges[0];
+} catch {}
+
+const nextGauge = computed(() => gauges[(gauges.indexOf(gauge.value) + 1) % gauges.length]);
+const gaugeTitle = computed(() => `${t('allocationStyle')}：${t(gauge.value.name)} → ${t(nextGauge.value.name)}`);
+
+function cycleGauge() {
+  gauge.value = nextGauge.value;
+  try { localStorage.setItem(gaugeKey, gauge.value.id); } catch {}
+}
 
 const props = defineProps({
   holdings: { type: Array, default: () => [] },
@@ -35,7 +57,14 @@ const track = ref(null);
 const touching = ref(false);
 const hovering = ref(false);
 const looping = ref(positions.value.length > 2);
-const cards = computed(() => looping.value ? [...positions.value, ...positions.value] : positions.value);
+const cards = computed(() => {
+  const items = positions.value.map(holding => ({
+    ...holding,
+    allocation: displayNumber(formatPercent(holding.weight)),
+    gaugeFill: Math.min(1, Math.max(0, holding.weight))
+  }));
+  return looping.value ? [...items, ...items] : items;
+});
 let frame;
 let lastTime;
 let offset = 0;
@@ -235,6 +264,9 @@ function trackScroll() {
 <template>
   <div class="section-head">
     <h2><ChartPie aria-hidden="true" />{{ t('holdings') }}<span v-if="!numbersHidden" class="count">{{ positions.length }}</span></h2>
+    <button type="button" class="icon-button" :aria-label="gaugeTitle" :title="gaugeTitle" @click="cycleGauge">
+      <component :is="gauge.icon" aria-hidden="true" />
+    </button>
   </div>
 
   <section ref="track" class="position-carousel" :aria-label="t('carousel')"
@@ -269,12 +301,26 @@ function trackScroll() {
         <span>{{ t('costPrice') }} {{ displayNumber(formatMoney(holding.costBasisPrice)) }}</span>
         <span>{{ t('closePrice') }} {{ displayNumber(formatMoney(holding.markPrice)) }}</span>
       </div>
-      <AllocationGauge :weight="holding.weight" />
+      <svg class="allocation-gauge" viewBox="0 0 48 173" preserveAspectRatio="none" role="img"
+        :aria-label="`${t('allocation')} ${holding.allocation}`">
+        <component :is="gauge.component" :weight="holding.gaugeFill" :label="holding.allocation" />
+      </svg>
     </article>
   </section>
 </template>
 
 <style scoped>
+.allocation-gauge {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48px;
+  height: 100%;
+  pointer-events: none;
+  color: var(--change);
+  fill: currentColor;
+  text-anchor: middle;
+  font: 600 12.5px/1 var(--data-font);
+}
 .position-carousel {
   display: flex;
   gap: 12px;
@@ -320,7 +366,8 @@ function trackScroll() {
   flex-wrap: wrap;
   gap: 3px 6px;
 }
-.holding-content { min-height: 22px; }
+.holding-content { min-height: 22px; justify-content: flex-start; }
+.holding-quantity { position: relative; top: 2px; }
 .stock-symbol { font: 700 19px/1.15 Consolas, ui-monospace, monospace; }
 .stock-symbol.long-symbol { font-size: 16px; }
 .holding-quantity, .holding-label, .holding-prices { font-size: 11px; line-height: 1.35; opacity: .76; }
