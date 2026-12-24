@@ -1,10 +1,12 @@
 import { ref } from "vue";
+import { HISTORY_LIMIT } from "./equityHistory.js";
 
 let initialLanguage = "zh";
 try { initialLanguage = localStorage.getItem("totalview.language") === "en" ? "en" : "zh"; } catch {}
 export const language = ref(initialLanguage);
 const messages = {
   equityTrend: ["净值走势", "Equity trend"],
+  trendDays: ["净值走势显示天数", "Equity chart range"], days: ["天", "days"],
   trendFirstPoint: ["首条记录", "First record"],
   trendEmpty: ["查询后开始记录净值", "Refresh to start recording equity"],
   trendNavigation: ["净值走势，按左右方向键查看历史记录", "Equity trend. Use left and right arrow keys to explore records."],
@@ -24,7 +26,7 @@ const messages = {
   GetStatement: ["获取报表失败（GetStatement）", "Report retrieval failed (GetStatement)"],
   parseReport: ["解析报表失败", "Report parsing failed"],
   "IBKR 1003": ["IBKR 1003：报表不可用，请检查该 Query ID 的报表及查询日期是否可用。", "IBKR 1003: Statement unavailable. Check the report and date range for this query ID."],
-  localHistoryNote: ["本机浏览器仅保存最近 60 个日期的净值，清除网站数据后无法恢复。", "This browser stores up to 60 dates of equity history. Clearing site data removes it permanently."],
+  localHistoryNote: [`本机浏览器仅保存最近 ${HISTORY_LIMIT} 个日期的净值，清除网站数据后无法恢复。`, `This browser stores up to ${HISTORY_LIMIT} dates of equity history. Clearing site data removes it permanently.`],
   directNetwork: ["转发请求失败或超时，请检查网络和 Cloudflare 代理。", "Request failed or timed out. Check your network and Cloudflare proxy."],
   directFormat: ["不支持的报表格式，请使用项目配置的竖线（|）分隔文本模板。", "Unsupported report format. Use the project's pipe-delimited (|) text template."],
   directResponse: ["IBKR 未返回有效报表编号，请检查 Token 和 Query ID。", "IBKR did not return a valid reference code. Check your token and query ID."],

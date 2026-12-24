@@ -11,6 +11,7 @@ import { usePrivacy } from "../usePrivacy.js";
 const props = defineProps({
   report: { type: Object, required: true },
   history: Array,
+  trendDays: Number,
   fxRate: Number,
   costFxRate: [Number, String],
   rateBusy: Boolean,
@@ -25,6 +26,8 @@ const refreshTitle = computed(() => t(props.busy ? "syncing" : "refresh"));
 const reportDate = computed(() => reportDay(props.report.toDate).replaceAll("-", "."));
 const equity = computed(() => portfolioEquity(props.report));
 const dailyChange = computed(() => equityChange(props.history, props.report));
+// 仅截取折线图最近有记录的日期，今日盈亏仍用完整历史查找前一条记录。
+const trendHistory = computed(() => props.history.slice(-props.trendDays));
 const costRate = computed(() => numeric(props.costFxRate));
 const fxProfit = computed(() => {
   if (!props.fxRate || costRate.value <= 0) return null;
@@ -58,7 +61,7 @@ const fxProfit = computed(() => {
         <h2>{{ t('equity') }} <span>{{ currency }}</span></h2>
         <strong>{{ displayNumber(formatMoney(equity).replace(/([$¥])/, '$1\u202f')) }}</strong>
       </div>
-      <EquityTrend :history="history" />
+      <EquityTrend :history="trendHistory" />
       <dl>
         <div>
           <dt :title="t('dailyProfitNote')">{{ t('dailyProfit') }}</dt>

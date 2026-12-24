@@ -2,15 +2,17 @@
 import { computed, onMounted, ref } from "vue";
 import { t, language, toggleLanguage } from "../i18n.js";
 import { flexDateRange } from "../flexClient.js";
-import { reportDay } from "../equityHistory.js";
+import { HISTORY_LIMIT, MIN_TREND_DAYS, reportDay } from "../equityHistory.js";
 import { ArrowRight, ArrowRightLeft, Eye, EyeOff, Globe, Hash, Info, KeyRound, LockKeyhole, X } from "../icons.js";
 import DateRangePicker from "./DateRangePicker.vue";
 
-const props = defineProps({ saved: Object, costRate: [String, Number], editing: Boolean, error: String });
+const props = defineProps({ saved: Object, costRate: [String, Number], trendDays: Number, editing: Boolean, error: String });
 const emit = defineEmits(["submit", "close"]);
 const dialog = ref(null);
 const visible = ref(false);
 const rate = ref(props.costRate);
+const days = ref(props.trendDays);
+const daysLabel = computed(() => `${days.value} ${t('days')}`);
 const defaults = flexDateRange();
 const maxEndDate = reportDay(defaults.toDate);
 const toDate = props.saved.toDate || maxEndDate;
@@ -42,7 +44,7 @@ onMounted(() => dialog.value.showModal());
     </header>
     <h1 id="access-title" tabindex="-1" autofocus>{{ t(editing ? 'account' : 'loginTitle') }}</h1>
     <p class="access-note">{{ t('accountNote') }}</p>
-    <form @submit.prevent="canSave && emit('submit', form, rate)">
+    <form @submit.prevent="canSave && emit('submit', form, rate, days)">
       <div>
         <label class="form-label" for="flex-token">Flex Token</label>
         <div class="field">
@@ -75,6 +77,18 @@ onMounted(() => dialog.value.showModal());
           <input id="cost-rate" v-model="rate" class="form-input" type="number" min="0.0001" step="any"
             aria-describedby="cost-unit" inputmode="decimal" required>
           <span id="cost-unit">USD / CNY</span>
+        </div>
+      </div>
+      <div>
+        <div class="trend-heading">
+          <label class="form-label" for="trend-days">{{ t('trendDays') }}</label>
+          <output for="trend-days">{{ daysLabel }}</output>
+        </div>
+        <div class="trend-range">
+          <span aria-hidden="true">{{ MIN_TREND_DAYS }}</span>
+          <input id="trend-days" v-model.number="days" type="range" :min="MIN_TREND_DAYS" :max="HISTORY_LIMIT"
+            step="1" :aria-valuetext="daysLabel">
+          <span aria-hidden="true">{{ HISTORY_LIMIT }}</span>
         </div>
       </div>
       <p v-if="error" role="alert" class="message">{{ error }}</p>
@@ -126,6 +140,11 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #flex-token { padding-right: 48px; }
 #cost-rate { padding-right: 106px; }
 #cost-unit { right: 14px; font-size: 13px; color: var(--muted); }
+.trend-heading, .trend-range { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trend-heading .form-label { margin: 0; }
+.trend-heading output { color: var(--accent); font-weight: 600; }
+.trend-range { color: var(--muted); font: 13px var(--data-font); }
+#trend-days { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .field-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 9px; color: var(--muted); font-size: 12px; line-height: 1.65; }
 .field-note .lucide { width: 14px; height: 14px; margin-top: 3px; }
 .message { margin-top: 7px; }

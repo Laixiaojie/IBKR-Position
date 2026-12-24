@@ -1,5 +1,11 @@
 const prefix = "totalview.equityHistory.v1.";
-const limit = 60;
+export const HISTORY_LIMIT = 60;
+export const MIN_TREND_DAYS = 5;
+
+export function normalizeTrendDays(value) {
+  const days = Number(value);
+  return Number.isInteger(days) && days >= MIN_TREND_DAYS && days <= HISTORY_LIMIT ? days : HISTORY_LIMIT;
+}
 
 export function reportDay(value) {
   const text = String(value || "").replaceAll("-", "");
@@ -34,7 +40,7 @@ export function mergeEquityHistory(history, entry) {
     const date = reportDay(item?.date);
     if (date && typeof item.value === "number" && Number.isFinite(item.value)) byDate.set(date, { date, value: item.value });
   }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-limit);
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)).slice(-HISTORY_LIMIT);
 }
 
 export function readEquityHistory(queryId, storage) {
