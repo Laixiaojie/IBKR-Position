@@ -82,9 +82,11 @@ function mount({ reducedMotion = false } = {}) {
   });
   const state = reactive({ holdings: [
     { symbol: 'AAA', positionValue: 100 }, { symbol: 'BBB', positionValue: 200 }
-  ] });
+  ], cashBalances: [{ currencyPrimary: 'USD', netCashBalanceSLB: 0 }] });
   const app = renderer.createApp({ render: () => h(Holdings, state) });
   const numbersHidden = ref(false);
+  const replaceNumbers = ref(false);
+  app.provide('replaceNumbers', replaceNumbers);
   app.provide('numbersHidden', numbersHidden);
   const container = new Element('main');
   app.mount(container);
@@ -110,7 +112,7 @@ function mount({ reducedMotion = false } = {}) {
   }
   step(); // Apply initial measurement before any gesture.
   return {
-    track, metrics, state, frames, step, numbersHidden,
+    track, metrics, state, frames, step, numbersHidden, replaceNumbers,
     down(x = 100) { track.props.onPointerdown(pointer(x)); track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchDown(x = 100) { track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchMove,
@@ -156,6 +158,36 @@ test('allocation styles switch every card without moving the carousel or reveali
         assert.equal(text(gauge), '****');
       }
     }
+  } finally { ui.cleanup(); }
+});
+
+test('替代数字只用于已存在的字段，不修改原始持仓或补造现金卡片', async () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    ui.state.cashBalances = [];
+    ui.state.holdings = [{ symbol: 'AAA', positionValue: 300, quantity: 89, fifoPnlUnrealized: -55 }];
+    await nextTick();
+    const find = name => ui.track.firstElementChild.children.find(el => el.props.class === name);
+    const profit = () => find('holding-totals').children[1].text;
+    assert.equal(profit(), '-$55.00');
+    ui.replaceNumbers.value = true;
+    await nextTick();
+    assert.equal(ui.track.children.length, 1);
+    assert.equal(profit(), '-$123.45');
+    assert.equal(find('holding-totals').children[2].text, '—');
+    assert.equal(find('allocation-gauge').props['aria-label'], '持仓占比 34.5%');
+    assert.equal(ui.state.holdings[0].fifoPnlUnrealized, -55);
+    ui.numbersHidden.value = true;
+    await nextTick();
+    assert.equal(profit(), '****');
+    ui.numbersHidden.value = false;
+    ui.replaceNumbers.value = false;
+    await nextTick();
+    assert.equal(profit(), '-$55.00');
+    ui.state.holdings = [];
+    ui.replaceNumbers.value = true;
+    await nextTick();
+    assert.equal(ui.track.children.length, 0);
   } finally { ui.cleanup(); }
 });
 

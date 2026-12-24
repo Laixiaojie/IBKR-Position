@@ -1,10 +1,11 @@
 const numberFormats = new Map();
 
 export function formatNumber(value, maximumFractionDigits = 4) {
+  if (numeric(value) === null) return '—';
   if (!numberFormats.has(maximumFractionDigits)) {
     numberFormats.set(maximumFractionDigits, new Intl.NumberFormat("en-US", { maximumFractionDigits }));
   }
-  return numberFormats.get(maximumFractionDigits).format(Number(value) || 0);
+  return numberFormats.get(maximumFractionDigits).format(value);
 }
 
 export function numeric(value) {
@@ -14,7 +15,8 @@ export function numeric(value) {
 }
 
 export function formatPercent(value) {
-  return `${((Number(value) || 0) * 100).toFixed(1)}%`;
+  const amount = numeric(value);
+  return amount === null ? '—' : `${(amount * 100).toFixed(1)}%`;
 }
 
 export function signed(amount, format) {

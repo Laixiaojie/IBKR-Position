@@ -8,7 +8,7 @@ import { usePrivacy } from "../usePrivacy.js";
 import { useCurrency } from "../useCurrency.js";
 
 const props = defineProps({ trades: Array });
-const { displayNumber, numbersHidden } = usePrivacy();
+const { displayNumber, numbersHidden, shownValue } = usePrivacy();
 const { formatMoney } = useCurrency();
 // 用报表原始日期和时间倒序排列，避免显示格式影响排序，也不改变传入数组的顺序。
 const sortedTrades = computed(() => props.trades.map(trade => ({
@@ -42,11 +42,11 @@ const sortedTrades = computed(() => props.trades.map(trade => ({
             </span>
           </td>
           <td>{{ displayNumber(trade.date) }}</td>
-          <td>{{ displayNumber(formatMoney(trade.tradePrice)) }}</td>
-          <td>{{ displayNumber(formatNumber(trade.quantity)) }}</td>
-          <td>{{ displayNumber(formatMoney(trade.ibCommission)) }}</td>
-          <td>{{ displayNumber(formatMoney(trade.proceeds)) }}</td>
-          <td>{{ displayNumber(formatPercent(trade.weight)) }}</td>
+          <td>{{ displayNumber(formatMoney(shownValue(trade.tradePrice, 123.45))) }}</td>
+          <td>{{ displayNumber(formatNumber(shownValue(trade.quantity, 123))) }}</td>
+          <td>{{ displayNumber(formatMoney(shownValue(trade.ibCommission, 1.23))) }}</td>
+          <td>{{ displayNumber(formatMoney(shownValue(trade.proceeds, 12345.67))) }}</td>
+          <td>{{ displayNumber(formatPercent(shownValue(trade.weight, .123))) }}</td>
           <td>{{ displayNumber(trade.time) }}</td>
         </tr>
       </tbody>

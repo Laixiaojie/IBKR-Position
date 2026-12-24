@@ -17,6 +17,8 @@ const storageKey = "totalview.flexCredentials";
 const trendDaysKey = "totalview.trendDays";
 const numbersHidden = ref(false);
 provide("numbersHidden", numbersHidden);
+const replaceNumbers = ref(false);
+provide("replaceNumbers", replaceNumbers);
 function readSettings() {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey));
@@ -54,6 +56,7 @@ provide("displayCurrency", displayCurrency);
 provide("displayFxRate", fxRate);
 
 function restoreReport(queryId) {
+  replaceNumbers.value = false;
   const cache = readReportCache(queryId);
   report.value = cache?.report ?? null;
   fxRate.value = cache?.fxRate ?? null;

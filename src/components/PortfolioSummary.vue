@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import EquityTrend from "./EquityTrend.vue";
 import { t } from "../i18n.js";
-import { CalendarDays, DollarSign, Eye, EyeOff, JapaneseYen, LoaderCircle, RefreshCw } from "../icons.js";
+import { Binary, CalendarDays, DollarSign, Eye, EyeOff, JapaneseYen, LoaderCircle, RefreshCw } from "../icons.js";
 import { equityChange, portfolioEquity, reportDay } from "../equityHistory.js";
 import { formatNumber, numeric, signed } from "../format.js";
 import { useCurrency } from "../useCurrency.js";
@@ -19,16 +19,26 @@ const props = defineProps({
 });
 defineEmits(["refresh", "currency-toggle"]);
 const { currency, formatMoney } = useCurrency();
-const { numbersHidden, displayNumber } = usePrivacy();
+const { numbersHidden, replaceNumbers, shownValue, displayNumber } = usePrivacy();
 const currencyTitle = computed(() => t(props.rateBusy ? "loadingRate" : currency.value === "USD" ? "toCny" : "toUsd"));
 const privacyTitle = computed(() => t(numbersHidden.value ? "show" : "hide"));
 const refreshTitle = computed(() => t(props.busy ? "syncing" : "refresh"));
 const reportDate = computed(() => reportDay(props.report.toDate).replaceAll("-", "."));
-const equity = computed(() => portfolioEquity(props.report));
-const dailyChange = computed(() => equityChange(props.history, props.report));
+const equity = computed(() => {
+  const hasValue = props.report.holdings.some(row => numeric(row.positionValue) !== null)
+    || props.report.cashBalances.some(row => numeric(row.netCashBalanceSLB) !== null);
+  return hasValue ? portfolioEquity(props.report) : null;
+});
+const dailyChange = computed(() => equity.value === null ? null : equityChange(props.history, props.report));
 // 仅截取折线图最近有记录的日期，今日盈亏仍用完整历史查找前一条记录。
-const trendHistory = computed(() => props.history.slice(-props.trendDays));
-const costRate = computed(() => numeric(props.costFxRate));
+const trendHistory = computed(() => {
+  const history = props.history.slice(-props.trendDays);
+  if (!replaceNumbers.value) return history;
+  // 曲线和悬浮读数使用同一组替代值，只保留已有日期。
+  const values = [12345.67, 34567.89, 23456.78, 45678.90, 23456.78];
+  return history.map((item, i) => ({ ...item, value: values[(history.length - 1 - i) % values.length] }));
+});
+const costRate = computed(() => equity.value === null ? null : numeric(props.costFxRate));
 const fxProfit = computed(() => {
   if (!props.fxRate || costRate.value <= 0) return null;
   const cnyProfit = equity.value * (props.fxRate - costRate.value);
@@ -46,6 +56,10 @@ const fxProfit = computed(() => {
           <LoaderCircle v-if="rateBusy" class="spinning" aria-hidden="true" />
           <DollarSign v-else-if="currency === 'USD'" aria-hidden="true" /><JapaneseYen v-else aria-hidden="true" />
         </button>
+        <button type="button" class="icon-button number-toggle" :aria-pressed="replaceNumbers"
+          :aria-label="t('replaceNumbers')" @click="replaceNumbers = !replaceNumbers">
+          <Binary aria-hidden="true" />
+        </button>
         <button type="button" class="icon-button" :aria-pressed="numbersHidden" :aria-label="privacyTitle"
           :title="privacyTitle" @click="numbersHidden = !numbersHidden">
           <EyeOff v-if="numbersHidden" aria-hidden="true" /><Eye v-else aria-hidden="true" />
@@ -59,24 +73,24 @@ const fxProfit = computed(() => {
     <div class="overview-body">
       <div class="equity">
         <h2>{{ t('equity') }} <span>{{ currency }}</span></h2>
-        <strong>{{ displayNumber(formatMoney(equity).replace(/([$¥])/, '$1\u202f')) }}</strong>
+        <strong>{{ displayNumber(formatMoney(shownValue(equity, 12345.67)).replace(/([$¥])/, '$1\u202f')) }}</strong>
       </div>
       <EquityTrend :history="trendHistory" />
       <dl>
         <div>
           <dt :title="t('dailyProfitNote')">{{ t('dailyProfit') }}</dt>
-          <dd>{{ displayNumber(signed(dailyChange?.amount, formatMoney)) }}</dd>
+          <dd>{{ displayNumber(signed(shownValue(dailyChange?.amount, 123.45), formatMoney)) }}</dd>
           <dd v-if="dailyChange">{{ t('comparedWith') }} {{ displayNumber(dailyChange.previousDate.replaceAll('-', '.')) }}</dd>
           <dd v-else>{{ t('noPreviousEquity') }}</dd>
         </div>
         <div>
           <dt>{{ t('costFx') }}</dt>
-          <dd>{{ displayNumber(costRate > 0 ? formatNumber(costRate) : '—') }}</dd>
+          <dd>{{ displayNumber(costRate > 0 ? formatNumber(shownValue(costRate, 6.789)) : '—') }}</dd>
           <dd>USD / CNY</dd>
         </div>
         <div>
           <dt>{{ t('fxProfit') }} <span>{{ currency }}</span></dt>
-          <dd>{{ displayNumber(signed(fxProfit, value => formatNumber(value, 2))) }}</dd>
+          <dd>{{ displayNumber(signed(shownValue(fxProfit, 234.56), value => formatNumber(value, 2))) }}</dd>
           <dd>{{ t('fxNote') }}</dd>
         </div>
       </dl>
@@ -92,6 +106,7 @@ header { justify-content: space-between; margin: 0 -12px 14px 0; }
 .report-date .lucide { width: 16px; }
 .icon-button { color: var(--accent); }
 .icon-button:enabled:hover { background: color-mix(in srgb, var(--surface) 52%, transparent); }
+.icon-button.number-toggle[aria-pressed="true"] { background: var(--accent-soft); }
 .overview-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -129,5 +144,8 @@ dd:last-child, dt span { font-size: 12px; }
   dd:nth-child(2) { font-size: 16px; }
   dd:last-child, dt span { font-size: 11px; }
   dt span { margin: 0; }
+}
+@media (max-width: 355px) {
+  .report-date .lucide { display: none; }
 }
 </style>

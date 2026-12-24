@@ -40,6 +40,7 @@ const messages = {
   asOf: ["截至", "As of"], equity: ["净资产", "Net equity"],
   noReport: ["暂无报表数据", "No report data yet"], loadReport: ["查询报表", "Load report"],
   show: ["显示数字", "Show numbers"], hide: ["隐藏数字", "Hide numbers"],
+  replaceNumbers: ["替换数字", "Replace numbers"],
   refresh: ["刷新持仓", "Refresh portfolio"], syncing: ["正在同步…", "Syncing…"],
   dailyProfit: ["今日盈亏", "Daily P/L"], costFx: ["成本汇率", "Cost FX"],
   comparedWith: ["较", "vs"], noPreviousEquity: ["暂无对比净值", "No prior equity"],

@@ -9,7 +9,7 @@ import { Activity, ChartPie, Grip, Ruler } from "../icons.js";
 import { usePrivacy } from "../usePrivacy.js";
 import { useCurrency } from "../useCurrency.js";
 
-const { numbersHidden, displayNumber } = usePrivacy();
+const { numbersHidden, displayNumber, shownValue } = usePrivacy();
 const { formatMoney } = useCurrency();
 
 const gaugeKey = 'totalview.allocationStyle';
@@ -45,28 +45,38 @@ const positions = computed(() => {
     // 报表中的 FIFO 盈亏为 0 也有效，只有缺失时才用市值减成本估算。
     const profit = numeric(holding.fifoPnlUnrealized) ?? (value !== null && cost !== null ? value - cost : null);
     return {
-      symbol: holding.symbol, quantity: holding.quantity, value: value ?? 0, profit,
+      symbol: holding.symbol, quantity: holding.quantity, value, profit,
       costBasisPrice: holding.costBasisPrice, markPrice: holding.markPrice,
       returnRate: profit !== null && cost ? profit / Math.abs(cost) : null,
       tone: !profit ? 'neutral' : profit > 0 ? 'up' : 'down'
     };
   }).sort((a, b) => b.value - a.value);
   // 美元现金固定排在证券之后，但仍计入持仓占比的分母。
-  items.push({ symbol: 'USD', isCash: true, value: Number(usd?.netCashBalanceSLB) || 0, tone: 'cash-position' });
-  const total = items.reduce((sum, item) => sum + item.value, 0);
-  return items.map(item => ({ ...item, weight: total > 0 ? item.value / total : 0 }));
+  const cash = numeric(usd?.netCashBalanceSLB);
+  if (cash !== null) items.push({ symbol: 'USD', isCash: true, value: cash, tone: 'cash-position' });
+  const total = items.reduce((sum, item) => sum + (item.value ?? 0), 0);
+  return items.map(item => ({ ...item, weight: total > 0 && item.value !== null ? item.value / total : null }));
 });
 const track = ref(null);
 const touching = ref(false);
 const hovering = ref(false);
 const looping = ref(positions.value.length > 2);
 const cards = computed(() => {
-  const items = positions.value.map(holding => ({
-    ...holding,
-    // 空头或负现金可能使占比为负或超过 100%，只限制图形范围，保留实际读数。
-    allocation: displayNumber(formatPercent(holding.weight)),
-    gaugeFill: Math.min(1, Math.max(0, holding.weight))
-  }));
+  const items = positions.value.map((holding, index) => {
+    const weight = shownValue(holding.weight, [.345, .234, .123][index % 3]);
+    return {
+      ...holding,
+      quantity: shownValue(holding.quantity, 123),
+      value: shownValue(holding.value, 1234.56),
+      profit: shownValue(holding.profit, 123.45),
+      returnRate: shownValue(holding.returnRate, .123),
+      costBasisPrice: shownValue(holding.costBasisPrice, 123.45),
+      markPrice: shownValue(holding.markPrice, 234.56),
+      // 空头或负现金可能使占比为负或超过 100%，只限制图形范围，保留实际读数。
+      allocation: displayNumber(formatPercent(weight)),
+      gaugeFill: weight === null ? null : Math.min(1, Math.max(0, weight))
+    };
+  });
   // 复制一组卡片衔接首尾，滚动满一组后即可回到相同画面。
   return looping.value ? [...items, ...items] : items;
 });
@@ -94,6 +104,11 @@ function measureTrack() {
   const element = track.value;
   if (!element) return;
   const [first, second] = element.children;
+  if (!first) {
+    looping.value = false;
+    cycle = stride = 0;
+    return;
+  }
   const rect = first.getBoundingClientRect();
   stride = second ? second.getBoundingClientRect().left - rect.left : 0;
   const width = (positions.value.length - 1) * stride + rect.width;
@@ -145,7 +160,7 @@ onMounted(() => {
   resizeObserver = new ResizeObserver(measureTrack);
   observer.observe(track.value);
   resizeObserver.observe(track.value);
-  resizeObserver.observe(track.value.firstElementChild);
+  if (track.value.firstElementChild) resizeObserver.observe(track.value.firstElementChild);
   measureTrack();
   window.addEventListener("pointerup", releaseTouch);
   window.addEventListener("pointercancel", releaseTouch);
@@ -302,12 +317,13 @@ function trackScroll() {
         <span>{{ t('costPrice') }} {{ displayNumber(formatMoney(holding.costBasisPrice)) }}</span>
         <span>{{ t('closePrice') }} {{ displayNumber(formatMoney(holding.markPrice)) }}</span>
       </div>
-      <svg class="allocation-gauge" viewBox="0 0 48 173" preserveAspectRatio="none" role="img"
+      <svg v-if="holding.gaugeFill !== null" class="allocation-gauge" viewBox="0 0 48 173" preserveAspectRatio="none" role="img"
         :aria-label="`${t('allocation')} ${holding.allocation}`">
         <component :is="gauge.component" :weight="holding.gaugeFill" :label="holding.allocation" />
       </svg>
     </article>
   </section>
+  <p v-if="!positions.length">{{ t('emptyHoldings') }}</p>
 </template>
 
 <style scoped>
