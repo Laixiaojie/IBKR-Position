@@ -212,7 +212,7 @@ async function sync() {
       <PortfolioSummary :report="report" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
         :trend-days="trendDays" :rate-busy="rateBusy" :busy="busy" @currency-toggle="toggleCurrency" @refresh="sync" />
       <HoldingsGrid :holdings="report.holdings" :cash-balances="report.cashBalances" />
-      <TradeRecords :trades="report.trades" />
+      <TradeRecords :trades="report.trades" :report-date="report.toDate" />
     </div>
     <section v-else class="report-empty" :aria-label="t('noReport')">
       <FileChartColumn class="report-icon" aria-hidden="true" />

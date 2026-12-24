@@ -7,11 +7,31 @@ import { reportDay } from "../equityHistory.js";
 import { usePrivacy } from "../usePrivacy.js";
 import { useCurrency } from "../useCurrency.js";
 
-const props = defineProps({ trades: Array });
-const { displayNumber, numbersHidden, shownValue } = usePrivacy();
+const props = defineProps({ trades: Array, reportDate: String });
+const { displayNumber, numbersHidden, replaceNumbers } = usePrivacy();
 const { formatMoney } = useCurrency();
+
+// 示例只用于表格展示，不混入真实报表或缓存。
+const visibleTrades = computed(() => {
+  if (!replaceNumbers.value) return props.trades;
+  const tradeDate = props.reportDate || props.trades[0]?.tradeDate;
+  return [
+    ['NVDA', 'BUY',  '154321', 123.45,  123, -12345.67, .123],
+    ['AAPL', 'SELL', '145612', 234.56,  -23,   2345.67, .023],
+    ['MSFT', 'BUY',  '134512', 456.78,   12,  -3456.78, .034],
+    ['TSLA', 'SELL', '123456', 345.67,  -34,  12345.67, .123],
+    ['AMD',  'BUY',  '112345', 123.45,   45,  -4567.89, .045],
+    ['GOOGL','BUY',  '104512', 234.56,   23,  -5678.91, .056],
+    ['META', 'SELL', '101234', 567.89,  -12,   6789.12, .067],
+    ['QQQ',  'SELL', '093456', 456.78,  -23,  12345.67, .123]
+  ].map(([symbol, side, time, tradePrice, quantity, proceeds, weight]) => ({
+    symbol, side, tradeDate, dateTime: `${tradeDate};${time}`,
+    tradePrice, quantity, ibCommission: -1.23, proceeds, weight
+  }));
+});
+
 // 用报表原始日期和时间倒序排列，避免显示格式影响排序，也不改变传入数组的顺序。
-const sortedTrades = computed(() => props.trades.map(trade => ({
+const sortedTrades = computed(() => visibleTrades.value.map(trade => ({
   ...trade,
   direction: trade.side.toLowerCase(),
   timestamp: `${trade.tradeDate || ''} ${trade.dateTime || ''}`,
@@ -23,10 +43,10 @@ const sortedTrades = computed(() => props.trades.map(trade => ({
 
 <template>
   <div class="section-head">
-    <h2><Rows3 aria-hidden="true" />{{ t('trades') }}<span v-if="!numbersHidden" class="count">{{ trades.length }}</span></h2>
+    <h2><Rows3 aria-hidden="true" />{{ t('trades') }}<span v-if="!numbersHidden" class="count">{{ sortedTrades.length }}</span></h2>
   </div>
   <section class="trades" :aria-label="t('trades')">
-    <table v-if="trades.length">
+    <table v-if="sortedTrades.length">
       <thead>
         <tr>
           <th v-for="column in ['symbol', 'side', 'date', 'price', 'quantity', 'commission', 'proceeds', 'weight', 'time']"
@@ -42,11 +62,11 @@ const sortedTrades = computed(() => props.trades.map(trade => ({
             </span>
           </td>
           <td>{{ displayNumber(trade.date) }}</td>
-          <td>{{ displayNumber(formatMoney(shownValue(trade.tradePrice, 123.45))) }}</td>
-          <td>{{ displayNumber(formatNumber(shownValue(trade.quantity, 123))) }}</td>
-          <td>{{ displayNumber(formatMoney(shownValue(trade.ibCommission, 1.23))) }}</td>
-          <td>{{ displayNumber(formatMoney(shownValue(trade.proceeds, 12345.67))) }}</td>
-          <td>{{ displayNumber(formatPercent(shownValue(trade.weight, .123))) }}</td>
+          <td>{{ displayNumber(formatMoney(trade.tradePrice)) }}</td>
+          <td>{{ displayNumber(formatNumber(trade.quantity)) }}</td>
+          <td>{{ displayNumber(formatMoney(trade.ibCommission)) }}</td>
+          <td>{{ displayNumber(formatMoney(trade.proceeds)) }}</td>
+          <td>{{ displayNumber(formatPercent(trade.weight)) }}</td>
           <td>{{ displayNumber(trade.time) }}</td>
         </tr>
       </tbody>
