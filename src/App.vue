@@ -163,8 +163,8 @@ async function sync() {
     if (refreshing) {
       const failures = await refreshHistory(credentials, equityHistory.value, data => {
         savePoint(data);
-        if (!custom && data.toDate > report.value.toDate) showReport(data);
-      });
+        if (!custom && data.toDate >= report.value.toDate) showReport(data);
+      }, { refreshedDay: custom ? reportDay(report.value.toDate) : undefined });
       for (const { day, error } of failures) warnings.add(`${day}: ${t(error.code || 'syncFailed')}`);
     }
     const fxDate = await loadExchangeRate();

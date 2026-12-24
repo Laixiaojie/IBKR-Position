@@ -23,11 +23,13 @@ export function recentTradingDays(now = new Date()) {
   return days;
 }
 
-export async function refreshHistory(credentials, history, onReport, { now = new Date(), fetcher, wait } = {}) {
+export async function refreshHistory(credentials, history, onReport, { now = new Date(), fetcher, wait, refreshedDay } = {}) {
   const known = new Set(mergeEquityHistory(history).map(entry => entry.date));
   const failures = [];
-  for (const day of recentTradingDays(now)) {
-    if (known.has(day)) continue;
+  const days = recentTradingDays(now);
+  for (const day of days) {
+    // 最新交易日每次都查，除非本次自定义查询已取回该日；其余日期只补缺。
+    if (day === refreshedDay || (day !== days[0] && known.has(day))) continue;
     let report;
     try {
       // 逐日串行补查，等当日报表轮询结束后再提交下一个请求。

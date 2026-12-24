@@ -17,7 +17,7 @@ test('eight prior sessions skip weekends and Christmas but include the early clo
   assert.equal(recentTradingDays(new Date(2027, 0, 4))[0], '2026-12-31');
 });
 
-test('only missing days run, including polling and persistence before the next day', async () => {
+test('refresh latest and fill only gaps, persisting each report before the next request', async () => {
   const events = [];
   let pending = true;
   const fetcher = async (url, request) => {
@@ -30,7 +30,7 @@ test('only missing days run, including polling and persistence before the next d
     if (pending) { pending = false; return reply('<ErrorCode>1019</ErrorCode>'); }
     return reply(statement);
   };
-  const history = [...cached.slice(1, 4), ...cached.slice(5), { date: days[4], value: null }];
+  const history = [...cached.slice(0, 4), ...cached.slice(5), { date: days[4], value: null }];
   const failures = await refreshHistory(credentials, history, async report => {
     await Promise.resolve();
     events.push(`saved ${report.toDate}`);
@@ -40,7 +40,7 @@ test('only missing days run, including polling and persistence before the next d
     ['20261218', '20261218'], 'poll', 'saved 20261218']);
 });
 
-test('a failed date is retried alone and a complete window makes no requests', async () => {
+test('retry a failed latest date and refresh it again even with a complete window', async () => {
   let history = cached.slice(2);
   const sent = [];
   const fetcher = async (url, request) => {
@@ -56,7 +56,22 @@ test('a failed date is retried alone and a complete window makes no requests', a
   assert.deepEqual(await run(), []);
   assert.equal(history.length, 8);
   assert.deepEqual(await run(), []);
-  assert.deepEqual(sent, ['20261224', '20261223', '20261224']);
+  assert.deepEqual(sent, ['20261224', '20261223', '20261224', '20261224']);
+  assert.equal(history.length, 8);
+});
+
+test('a custom query ending on the latest day avoids a duplicate request but still fills gaps', async () => {
+  const sent = [];
+  const fetcher = async (url, request) => {
+    if (url.endsWith('GetStatement')) return reply(statement);
+    sent.push(JSON.parse(request.body).td);
+    return reply(success);
+  };
+  const failures = await refreshHistory(credentials, cached.slice(0, 7), () => {}, {
+    now, fetcher, wait: async () => {}, refreshedDay: days[0]
+  });
+  assert.deepEqual(failures, []);
+  assert.deepEqual(sent, ['20261215']);
 });
 
 test('rate limiting stops further requests', async () => {
