@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import EquityTrend from "./EquityTrend.vue";
 import { t } from "../i18n.js";
-import { Binary, CalendarDays, DollarSign, Eye, EyeOff, JapaneseYen, LoaderCircle, RefreshCw } from "../icons.js";
+import { Binary, CalendarDays, Dice5, DollarSign, Eye, EyeOff, JapaneseYen, LoaderCircle, RefreshCw } from "../icons.js";
 import { equityChange, portfolioEquity, reportDay } from "../equityHistory.js";
 import { formatNumber, numeric, signed } from "../format.js";
 import { useCurrency } from "../useCurrency.js";
@@ -58,7 +58,8 @@ const fxProfit = computed(() => {
         </button>
         <button type="button" class="icon-button number-toggle" :aria-pressed="replaceNumbers"
           :aria-label="t('replaceNumbers')" @click="replaceNumbers = !replaceNumbers">
-          <Binary aria-hidden="true" />
+          <Dice5 v-if="replaceNumbers" aria-hidden="true" />
+          <Binary v-else aria-hidden="true" />
         </button>
         <button type="button" class="icon-button" :aria-pressed="numbersHidden" :aria-label="privacyTitle"
           :title="privacyTitle" @click="numbersHidden = !numbersHidden">
