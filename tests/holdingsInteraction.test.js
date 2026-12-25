@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parse, compileScript } from '@vue/compiler-sfc';
 import { createRenderer, h, markRaw, nextTick, reactive, ref } from 'vue';
+import { parseStatement } from '../src/flexClient.js';
 
 // Run the actual component and its event bindings against a deterministic host.
 // This measures event/layout work, not physical iOS rendering performance.
@@ -188,6 +189,35 @@ test('替代数字只用于已存在的字段，不修改原始持仓或补造�
     ui.replaceNumbers.value = true;
     await nextTick();
     assert.equal(ui.track.children.length, 0);
+  } finally { ui.cleanup(); }
+});
+
+test('外币现金按原币显示，持仓占比只使用本位币金额，汇总行和零外币不出卡', async () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    ui.state.cashBalances = parseStatement(`CurrencyPrimary|NetCashBalanceSLB|FXRateToBase
+BASE_SUMMARY|100|
+HKD|400|0.125
+USD|60|1
+EUR|-8|
+JPY|0|
+GBP||`).cashBalances;
+    await nextTick();
+    const cards = ui.track.children.filter(card => !card.props['aria-hidden']);
+    const amount = card => card.children[1].children[1].text;
+    const allocation = card => card.children.find(el => el.tag === 'svg')?.props['aria-label'];
+    assert.deepEqual(cards.map(card => card.firstElementChild.firstElementChild.text), ['BBB', 'AAA', 'USD', 'HKD', 'EUR']);
+    assert.deepEqual(cards.slice(2).map(amount), ['$60.00', '$400.00', '-€8.00']);
+    assert.deepEqual(cards.map(allocation), ['持仓占比 50.0%', '持仓占比 25.0%', '持仓占比 15.0%', '持仓占比 12.5%', '持仓占比 -2.5%']);
+    assert.notEqual(cards[3].props.style['--cash-hue'], cards[4].props.style['--cash-hue']);
+    ui.state.cashBalances[1].fxRateToBase = null;
+    ui.replaceNumbers.value = true;
+    await nextTick();
+    assert.equal(allocation(cards[3]), undefined);
+    assert.equal(amount(cards[4]), '-€1,234.56');
+    ui.numbersHidden.value = true;
+    await nextTick();
+    assert.equal(amount(cards[4]), '****');
   } finally { ui.cleanup(); }
 });
 

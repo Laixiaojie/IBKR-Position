@@ -2,7 +2,7 @@ import { proxyOrigin } from "./proxyConfig.js";
 import { reportDay } from "./equityHistory.js";
 
 const schemas = {
-  cashBalances: { currencyPrimary: "CurrencyPrimary", netCashBalanceSLB: "NetCashBalanceSLB", netCashBalanceSLBSecurities: "NetCashBalanceSLBSecurities", netCashBalanceSLBCommodities: "NetCashBalanceSLBCommodities" },
+  cashBalances: { currencyPrimary: "CurrencyPrimary", fxRateToBase: "FXRateToBase", netCashBalanceSLB: "NetCashBalanceSLB", netCashBalanceSLBSecurities: "NetCashBalanceSLBSecurities", netCashBalanceSLBCommodities: "NetCashBalanceSLBCommodities" },
   holdings: { symbol: "Symbol", quantity: "Quantity", markPrice: "MarkPrice", positionValue: "PositionValue", costBasisPrice: "CostBasisPrice", costBasisMoney: "CostBasisMoney", fifoPnlUnrealized: "FifoPnlUnrealized", weight: "Weight" },
   trades: { side: "Buy/Sell", symbol: "Symbol", dateTime: "DateTime", tradeDate: "TradeDate", tradePrice: "TradePrice", quantity: "Quantity", ibCommission: "IBCommission", proceeds: "Proceeds", weight: "Weight" }
 };

@@ -7,7 +7,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { formatNumber, formatPercent, numeric, signed } from "../format.js";
 import { Activity, ChartPie, Grip, Ruler } from "../icons.js";
 import { usePrivacy } from "../usePrivacy.js";
-import { useCurrency } from "../useCurrency.js";
+import { formatNativeMoney, useCurrency } from "../useCurrency.js";
 
 const { numbersHidden, displayNumber, shownValue } = usePrivacy();
 const { formatMoney } = useCurrency();
@@ -37,8 +37,13 @@ const props = defineProps({
   holdings: { type: Array, default: () => [] },
   cashBalances: { type: Array, default: () => [] }
 });
+// 常见币种固定配色，其他币种按代码取色，避免余额顺序变化时卡片变色。
+const cashHues = { HKD: 201, EUR: 245, CNY: 355, JPY: 329, GBP: 278, CAD: 15, AUD: 166, SGD: 136, CHF: 184 };
+function cashHue(symbol) {
+  return cashHues[symbol] ?? (symbol.charCodeAt(0) * 97 + symbol.charCodeAt(1) * 37 + symbol.charCodeAt(2) * 13) % 360;
+}
+
 const positions = computed(() => {
-  const usd = props.cashBalances.find(cash => cash.currencyPrimary === "USD");
   const items = props.holdings.map(holding => {
     const value = numeric(holding.positionValue);
     const cost = numeric(holding.costBasisMoney);
@@ -51,11 +56,31 @@ const positions = computed(() => {
       tone: !profit ? 'neutral' : profit > 0 ? 'up' : 'down'
     };
   }).sort((a, b) => b.value - a.value);
-  // 美元现金固定排在证券之后，但仍计入持仓占比的分母。
-  const cash = numeric(usd?.netCashBalanceSLB);
-  if (cash !== null) items.push({ symbol: 'USD', isCash: true, value: cash, tone: 'cash-position' });
-  const total = items.reduce((sum, item) => sum + (item.value ?? 0), 0);
-  return items.map(item => ({ ...item, weight: total > 0 && item.value !== null ? item.value / total : null }));
+  const securities = items.reduce((sum, item) => sum + (item.value ?? 0), 0);
+  const balances = new Map();
+  const summary = numeric(props.cashBalances.find(row => row.currencyPrimary === 'BASE_SUMMARY')?.netCashBalanceSLB);
+  for (const row of props.cashBalances) {
+    const symbol = row.currencyPrimary?.trim().toUpperCase();
+    const value = numeric(row.netCashBalanceSLB);
+    if (!/^[A-Z]{3}$/.test(symbol) || value === null || (symbol !== 'USD' && value === 0)) continue;
+    const rate = symbol === 'USD' ? 1 : numeric(row.fxRateToBase);
+    balances.set(symbol, {
+      symbol, value, isCash: true, tone: symbol === 'USD' ? 'cash-position' : 'cash-position foreign-cash',
+      hue: symbol === 'USD' ? null : cashHue(symbol),
+      baseValue: rate > 0 ? value * rate : null
+    });
+  }
+  const cash = [...balances.values()].sort((a, b) => Number(b.symbol === 'USD') - Number(a.symbol === 'USD'));
+  // 汇总行只计入分母。仅一笔外币缺少汇率时，可由汇总扣除已知金额得到其折算值。
+  const known = cash.reduce((sum, item) => sum + (item.baseValue ?? 0), 0);
+  const missing = cash.filter(item => item.baseValue === null);
+  if (summary !== null && missing.length === 1) missing[0].baseValue = summary - known;
+  const cashTotal = summary ?? (missing.length ? null : known);
+  const total = cashTotal === null ? null : securities + cashTotal;
+  return [...items, ...cash].map(item => {
+    const amount = item.isCash ? item.baseValue : item.value;
+    return { ...item, weight: total > 0 && amount !== null ? amount / total : null };
+  });
 });
 const track = ref(null);
 const touching = ref(false);
@@ -299,6 +324,7 @@ function trackScroll() {
       :key="index"
       class="holding"
       :class="holding.tone"
+      :style="holding.hue != null ? { '--cash-hue': holding.hue } : undefined"
       :aria-hidden="index >= positions.length ? true : undefined"
       role="group"
       :aria-roledescription="t('slide')"
@@ -310,7 +336,8 @@ function trackScroll() {
       </div>
       <div class="holding-totals">
         <div class="holding-label">{{ t(holding.isCash ? 'cash' : 'positionPnl') }}</div>
-        <div class="holding-value">{{ displayNumber(holding.isCash ? formatMoney(holding.value) : signed(holding.profit, formatMoney)) }}</div>
+        <div class="holding-value" v-if="holding.isCash">{{ displayNumber(holding.symbol === 'USD' ? formatMoney(holding.value) : formatNativeMoney(holding.value, holding.symbol)) }}</div>
+        <div class="holding-value" v-else>{{ displayNumber(signed(holding.profit, formatMoney)) }}</div>
         <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(signed(holding.returnRate, formatPercent)) }}</div>
       </div>
       <div v-if="!holding.isCash" class="holding-prices">
@@ -373,7 +400,12 @@ function trackScroll() {
 }
 .up { --change: var(--gain); }
 .down { --change: var(--loss); }
-.cash-position { --change: var(--gold-ink); --paper: var(--gold-surface); color: var(--gold-ink); }
+.cash-position { --change: var(--gold-ink); --paper: var(--gold-surface); color: var(--change); }
+.foreign-cash {
+  --tint: hsl(var(--cash-hue) 72% 51%);
+  --paper: color-mix(in srgb, var(--tint) 10%, var(--panel));
+  --change: color-mix(in srgb, var(--tint) 30%, var(--text));
+}
 .holding-content, .holding-prices {
   display: flex;
   align-items: baseline;
