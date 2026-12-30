@@ -5,13 +5,12 @@ import { parse, compileScript } from '@vue/compiler-sfc';
 import { createRenderer, h, markRaw, nextTick, reactive, ref } from 'vue';
 import { parseStatement } from '../src/flexClient.js';
 
-// Run the actual component and its event bindings against a deterministic host.
-// This measures event/layout work, not physical iOS rendering performance.
+// 递归编译持仓组件和仓位图子组件，改写导入路径，让 Node 直接加载真实的模板事件绑定。
 function componentUrl(name) {
   const file = new URL(`../src/components/${name}.vue`, import.meta.url);
   const { descriptor } = parse(readFileSync(file, 'utf8'));
   const compiled = compileScript(descriptor, { id: name, inlineTemplate: true }).content
-    .replace(/from (['"])vue\1/g, `from '${import.meta.resolve('vue')}'`)
+    .replace(/from (['"])(vue|@number-flow\/vue)\1/g, (_, quote, pkg) => `from '${import.meta.resolve(pkg)}'`)
     .replace(/from (['"])\.\.\/([^'"]+)\1/g, (_, quote, path) => `from '${new URL(`../src/${path}`, import.meta.url).href}'`)
     .replace(/from (['"])\.\/(\w+)\.vue\1/g, (_, quote, child) => `from '${componentUrl(child)}'`);
   return `data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`;
@@ -22,6 +21,7 @@ let Holdings;
 try { ({ default: Holdings } = await import(componentUrl('HoldingsGrid'))); }
 finally { globalThis.document = previousDocument; }
 
+// 用可控的尺寸和动画时钟挂载轮播。读写计数能反映布局开销，但不代表 iOS 真机的渲染性能。
 function mount({ reducedMotion = false } = {}) {
   const metrics = { layoutReads: 0, scrollReads: 0, writes: 0 };
   let cardWidth = 100, slots = 2.5;
@@ -31,6 +31,7 @@ function mount({ reducedMotion = false } = {}) {
       markRaw(this);
     }
     get children() { return this.childNodes.filter(node => !node.tag.startsWith('#')); }
+    get textContent() { return this.tag === '#comment' ? '' : this.text ?? this.childNodes.map(node => node.textContent).join(''); }
     get firstElementChild() { return this.children[0]; }
     get clientWidth() { metrics.layoutReads++; return cardWidth * slots + 24; }
     get scrollWidth() { metrics.layoutReads++; return this.children.length * (cardWidth + 12) - 12; }
@@ -43,6 +44,7 @@ function mount({ reducedMotion = false } = {}) {
     matches() { return false; }
     setPointerCapture(id) { this.captures.add(id); }
     hasPointerCapture(id) { return this.captures.has(id); }
+    // 模拟释放捕获后的事件，检查组件再次收到通知时能否正确结束拖动。
     releasePointerCapture(id) {
       this.captures.delete(id);
       this.props.onLostpointercapture?.({ type: 'lostpointercapture', pointerId: id });
@@ -89,6 +91,7 @@ function mount({ reducedMotion = false } = {}) {
   const replaceNumbers = ref(false);
   const currency = ref('USD');
   app.provide('displayCurrency', currency);
+  app.provide('displayFxRate', ref(7));
   app.provide('replaceNumbers', replaceNumbers);
   app.provide('numbersHidden', numbersHidden);
   const container = new Element('main');
@@ -96,26 +99,30 @@ function mount({ reducedMotion = false } = {}) {
   const track = container.children.find(node => node.tag === 'section');
   const pointer = (x, extra = {}) => ({ isPrimary: true, button: 0, pointerId: 1, pointerType: 'touch', clientX: x, ...extra });
   const touch = (x, y = 0, identifier = 0) => ({ identifier, clientX: x, clientY: y });
+  // 返回原事件，供用例检查组件是否只在可接管的横向拖动中阻止默认行为。
   function touchMove(x, y = 0, cancelable = true) {
     const event = new Event('touchmove', { cancelable });
     Object.assign(event, { touches: [touch(x, y)] });
     track.props.onTouchmove?.(event);
     return event;
   }
+  // 从窗口或文档派发事件，覆盖手指在轮播外抬起、窗口失焦和页面隐藏等情况。
   function send(type, fields = {}, target = win) {
     const event = new Event(type);
     Object.assign(event, fields);
     target.dispatchEvent(event);
   }
+  // 每次只运行帧开始前已排队的回调；回调里新申请的动画留给下一帧。
   function step() {
     time += 16;
     const callbacks = [...frames.values()];
     frames.clear();
     callbacks.forEach(fn => fn(time));
   }
-  step(); // Apply initial measurement before any gesture.
+  step(); // 先应用初始测量结果，避免把初始化滚动计入手势开销。
   return {
     track, metrics, state, frames, step, numbersHidden, replaceNumbers, currency,
+    // down 模拟同一手势同时产生指针和触摸事件，touchDown 则只派发触摸事件。
     down(x = 100) { track.props.onPointerdown(pointer(x)); track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchDown(x = 100) { track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchMove,
@@ -125,6 +132,7 @@ function mount({ reducedMotion = false } = {}) {
     mouseDown(x = 100) { track.props.onPointerdown(pointer(x, { pointerType: 'mouse' })); },
     mouseMove(x) { track.props.onPointermove(pointer(x, { pointerType: 'mouse' })); },
     mouseUp() { send('pointerup', pointer(0, { pointerType: 'mouse' })); },
+    // count 指事件发生后仍留在屏幕上的手指数，可模拟双指缩放后逐个松手。
     touches(count, type = 'touchend') {
       const fields = { touches: Array.from({ length: count }, (_, index) => touch(100, 0, index)) };
       if (type === 'touchstart') track.props.onTouchstartPassive({ type, ...fields });
@@ -171,7 +179,7 @@ test('替代数字只用于已存在的字段，不修改原始持仓或补造�
     ui.state.holdings = [{ symbol: 'AAA', positionValue: 300, quantity: 89, fifoPnlUnrealized: -55 }];
     await nextTick();
     const find = name => ui.track.firstElementChild.children.find(el => el.props.class === name);
-    const profit = () => find('holding-totals').children[1].text;
+    const profit = () => find('holding-totals').children[1].textContent;
     assert.equal(profit(), '-$55.00');
     ui.replaceNumbers.value = true;
     await nextTick();
@@ -206,7 +214,7 @@ JPY|0|
 GBP||`).cashBalances;
     await nextTick();
     const cards = ui.track.children.filter(card => !card.props['aria-hidden']);
-    const amount = card => card.children[1].children[1].text;
+    const amount = card => card.children[1].children[1].textContent;
     const allocation = card => card.children.find(el => el.tag === 'svg')?.props['aria-label'];
     assert.deepEqual(cards.map(card => card.firstElementChild.firstElementChild.text), ['BBB', 'AAA', 'USD', 'HKD', 'EUR']);
     assert.deepEqual(cards.slice(2).map(amount), ['$60.00', '$400.00', '-€8.00']);
@@ -242,7 +250,7 @@ test('港币卡按显示币种切换直接报价，原币金额不变，缺少�
     await nextTick();
     assert.equal(price().text, 'HKD/CNY 0.85134');
     assert.equal(price().props.title, 'Frankfurter · 2026-12-29');
-    assert.equal(totals.children[1].text, '$780.00');
+    assert.equal(totals.children[1].textContent, '$780.00');
     ui.replaceNumbers.value = true;
     await nextTick();
     assert.equal(price().text, 'HKD/CNY 0.89123');
@@ -253,6 +261,30 @@ test('港币卡按显示币种切换直接报价，原币金额不变，缺少�
     ui.state.quotes['HKD/CNY'] = null;
     await nextTick();
     assert.equal(price(), undefined);
+  } finally { ui.cleanup(); }
+});
+
+test('卡片金额和轮播副本同步换汇，隐私模式同时遮住盈亏、成本、收盘价和现金', async () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    ui.state.holdings = [{ symbol: 'AAA', positionValue: 100, fifoPnlUnrealized: 5, costBasisPrice: 9.5, markPrice: 10 }];
+    ui.state.cashBalances = [{ currencyPrimary: 'USD', netCashBalanceSLB: 40 }, { currencyPrimary: 'HKD', netCashBalanceSLB: 80 }];
+    await nextTick(); ui.step();
+    const amounts = () => ui.track.children.map(card => card.children[1].children[1].textContent);
+    const prices = () => ui.track.firstElementChild.children[2].children.map(el => el.firstElementChild.textContent);
+    assert.deepEqual(amounts().slice(0, 3), ['+$5.00', '$40.00', '$80.00']);
+    assert.deepEqual(prices(), ['$9.50', '$10.00']);
+    ui.currency.value = 'CNY';
+    await nextTick();
+    assert.deepEqual(amounts(), ['+¥35.00', '¥280.00', '$80.00', '+¥35.00', '¥280.00', '$80.00']);
+    assert.deepEqual(prices(), ['¥66.50', '¥70.00']);
+    ui.replaceNumbers.value = true;
+    await nextTick();
+    assert.deepEqual(prices(), ['¥123.45', '¥234.56']);
+    ui.numbersHidden.value = true;
+    await nextTick();
+    assert.deepEqual(amounts(), Array(6).fill('****'));
+    assert.deepEqual(prices(), ['****', '****']);
   } finally { ui.cleanup(); }
 });
 
@@ -269,6 +301,7 @@ HKD|400|0.125`).cashBalances;
     assert.equal(switches.length, 4);
     const [usd, hkd, , copy] = switches;
     assert.equal(hkd.props['aria-checked'], true);
+    assert.match(hkd.firstElementChild.props.class, /lucide-circle-check/);
     assert.equal(copy.props.tabindex, -1);
     let stopped = false;
     hkd.props.onPointerdown({ stopPropagation() { stopped = true; } });
@@ -279,11 +312,14 @@ HKD|400|0.125`).cashBalances;
     assert.equal(usd.props['aria-checked'], true);
     assert.equal(hkd.props['aria-checked'], false);
     assert.equal(copy.props['aria-checked'], false);
+    assert.match(hkd.firstElementChild.props.class, /lucide-circle-minus/);
+    assert.equal(copy.firstElementChild.props.class, hkd.firstElementChild.props.class);
     assert.equal(ui.track.scroll, 30);
     assert.equal(hkd.parent.children.find(el => el.tag === 'svg').props['aria-label'], '持仓占比 12.5%');
     ui.state.excludedCurrencies = [];
     await nextTick();
     assert.equal(hkd.props['aria-checked'], true);
+    assert.match(hkd.firstElementChild.props.class, /lucide-circle-check/);
   } finally { ui.cleanup(); }
 });
 
@@ -464,7 +500,7 @@ test('zero FIFO profit wins over cost fallback and missing cost is not treated a
       { symbol: 'MISSING', positionValue: 100, costBasisMoney: null }
     ];
     await nextTick();
-    const values = card => card.children.find(node => node.props.class === 'holding-totals').children.map(node => node.text);
+    const values = card => card.children.find(node => node.props.class === 'holding-totals').children.map(node => node.textContent);
     const [flat, loss, missing] = ui.track.children;
     assert.deepEqual(values(flat), ['持仓盈亏', '+$0.00', '+0.0%']);
     assert.deepEqual(values(loss), ['持仓盈亏', '-$50.00', '-12.5%']);

@@ -3,11 +3,13 @@ import { reportDay } from './equityHistory.js';
 
 const pairs = ['USD/CNY', 'USD/HKD', 'HKD/CNY'];
 
+// 只接受有限正数报价。日期无效时保留汇率供展示，但不能用于报表日的现金折算。
 function quote(rate, date) {
   if (!Number.isFinite(rate) || rate <= 0) return null;
   return { rate, date: reportDay(date) ?? '' };
 }
 
+// 直接查询 1 单位来源币种能兑换多少目标币种。请求失败或响应币种不符时返回 null。
 export async function fetchExchangeRate(from, to, fetcher = fetch) {
   const base = String(from ?? '').trim().toUpperCase();
   const symbols = String(to ?? '').trim().toUpperCase();
@@ -24,6 +26,7 @@ export async function fetchExchangeRate(from, to, fetcher = fetch) {
   } catch { return null; }
 }
 
+// 并行查询各货币对，保留各自的报价日期；单个请求失败不丢弃其他结果。
 export async function fetchExchangeRates(fetcher = fetch) {
   return Object.fromEntries(await Promise.all(pairs.map(async pair => {
     const [from, to] = pair.split('/');
@@ -31,11 +34,12 @@ export async function fetchExchangeRates(fetcher = fetch) {
   })));
 }
 
+// 缓存读写都只保留支持的货币对，缺失或无效的报价统一记为 null。
 export function normalizeQuotes(quotes) {
   return Object.fromEntries(pairs.map(pair => [pair, quote(quotes[pair]?.rate, quotes[pair]?.date)]));
 }
 
-// 优先使用报表汇率或可由汇总反推的金额。只为同日报表生成换算副本。
+// 报表汇率和汇总都无法确定港币的美元价值时，才用同日 USD/HKD 报价生成报表副本。
 export function withHkdFallback(report, quotes) {
   const { rate, date } = quotes['USD/HKD'] ?? {};
   if (!Number.isFinite(rate) || rate <= 0 || !date || reportDay(report?.toDate) !== date) return report;
@@ -44,6 +48,7 @@ export function withHkdFallback(report, quotes) {
   if (hkd?.baseValue !== null) return report;
   return {
     ...report,
+    // USD/HKD 表示每美元对应的港币数，因此港币折回美元要除以该报价。
     cashBalances: report.cashBalances.map(row => row.currencyPrimary?.trim().toUpperCase() === 'HKD'
       ? { ...row, fallbackBaseValue: hkd.value / rate } : row)
   };

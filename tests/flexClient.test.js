@@ -2,12 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseStatement, fetchFrontendStatement, flexDateRange } from "../src/flexClient.js";
 
+// 两段持仓故意使用不同列序，且第二段缺少盈亏列，用来检查解析器是否按新表头重新映射。
 const statement = "CurrencyPrimary|NetCashBalanceSLB\nBASE_SUMMARY|100\nUSD|100\n" +
   "Extra|PositionValue|Symbol|Quantity|FifoPnlUnrealized\nignored|200|AAA|2|-10\n" +
   "Symbol|Quantity|PositionValue\nBBB|3|300\n" +
   "Buy/Sell|Symbol|TradePrice|Quantity\nBUY|AAA|100|2\n";
 const success = "<FlexStatementResponse><Status>Success</Status><ReferenceCode>123456</ReferenceCode><Url>https://untrusted.invalid</Url></FlexStatementResponse>";
 const pending = "<FlexStatementResponse><Status>Warn</Status><ErrorCode>1019</ErrorCode></FlexStatementResponse>";
+// 用同一种文本响应模拟提交阶段的 XML 和轮询成功后的竖线分隔报表。
 const reply = body => ({ ok: true, text: async () => body });
 
 test("parses reordered/repeated headers, cash, trades, missing fields and FIFO loss", () => {
@@ -79,6 +81,7 @@ test("end dates reject weekends and defaults step back to Friday", () => {
 });
 
 test("frontend posts credentials in the body, follows reference code and retries pending reports", async () => {
+  // 依次模拟提交成功、生成中、生成完成；记录等待时长而不实际延时。
   const calls = [], waits = [], responses = [success, pending, statement];
   const result = await fetchFrontendStatement({ token: "test&token", queryId: "77" }, {
     fetcher: async (url, options) => { calls.push({ url: new URL(url), params: JSON.parse(options.body), options }); return reply(responses.shift()); },
@@ -112,6 +115,7 @@ test("report polling is bounded", async () => {
   await assert.rejects(fetchFrontendStatement({ token: "test", queryId: "77" }, {
     fetcher: async () => reply(count++ ? pending : success), wait: async () => {}
   }), { code: "directPending" });
+  // 总请求数包含一次提交和六次轮询，不能在轮询超时后重新提交。
   assert.equal(count, 7);
 });
 
@@ -137,6 +141,7 @@ test("refresh keeps an unrecorded selected range even when other dates are cache
 });
 
 test("a recorded date advances to the latest eligible day and always makes both requests", async () => {
+  // 当前报表和有效的净值历史都能证明该日已查过，净值为零也应命中。
   for (const options of [
     { history: [{ date: '2026-12-07', value: 0 }] },
     { history: [], currentReport: { toDate: '20261207' } },

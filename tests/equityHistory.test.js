@@ -4,6 +4,7 @@ import { equityChange, equitySeries, mergeEquityHistory, readEquityHistory, reco
 
 test("uses report end date, overwrites same day, sorts and retains 60 distinct dates", () => {
   let history = [];
+  // 倒序写入超过上限的记录，确保按报表日期保留最新数据，而非按写入顺序截断。
   for (let i = 65; i >= 0; i--) {
     history = mergeEquityHistory(history, { date: new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10), value: i });
   }
@@ -23,6 +24,7 @@ test("cash base summary is counted once regardless of row order", () => {
 });
 
 test('cash exclusions use each day’s converted balances, including negatives, without changing stored equity', () => {
+  // 两天的港币余额和汇率都不同，能检出用最新汇率重算旧净值的错误。
   const first = { toDate: '20261201', holdings: [{ positionValue: 300 }], cashBalances: [
     { currencyPrimary: 'HKD', netCashBalanceSLB: 200, fxRateToBase: .12 },
     { currencyPrimary: 'USD', netCashBalanceSLB: 50 },
@@ -68,6 +70,7 @@ test('excluding cash keeps legacy totals and summary-only dates until the curren
 });
 
 test('unknown foreign rates do not turn native amounts into dollars or prevent excluding all unpriced cash', () => {
+  // 汇总只给出两笔外币和美元的合计，无法单独扣掉某笔外币，但可以同时排除两笔。
   const report = { toDate: '20261201', holdings: [{ positionValue: 100 }], cashBalances: [
     { currencyPrimary: 'BASE_SUMMARY', netCashBalanceSLB: 120 },
     { currencyPrimary: 'USD', netCashBalanceSLB: 60 },
@@ -115,6 +118,7 @@ test("browser history survives reload and remains separated by query", () => {
 });
 
 test("equity change uses the nearest earlier date, including cash, and ignores same-day/newer entries", () => {
+  // 回查周一报表时，历史里即使已有周二记录，也应与上周五的净值比较。
   const report = { toDate: '20261207', holdings: [{ positionValue: 800 }], cashBalances: [{ currencyPrimary: 'USD', netCashBalanceSLB: 200 }] };
   const history = [
     { date: '2026-12-08', value: 1300 }, { date: '2026-12-07', value: 1000 },

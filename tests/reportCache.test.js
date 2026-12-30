@@ -9,6 +9,8 @@ const report = {
   cashBalances: [{ currencyPrimary: "USD", netCashBalanceSLB: 30 }],
   trades: [{ side: "BUY", symbol: "TEST", quantity: 2, tradePrice: 62.5 }]
 };
+
+// 用同一个内存存储模拟页面重开后的读取，报表缓存和净值历史仍使用各自的键。
 function memory() {
   const data = new Map();
   return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
@@ -22,6 +24,7 @@ const quotes = {
 test("a new session restores report, display date, FX and existing equity history without credentials", () => {
   const storage = memory();
   saveEquityHistory("77", recordEquity([], report), storage);
+  // 在报表和报价两处都放入额外字段，检查恢复的快照是否只包含展示数据。
   saveReportCache("77", { ...report, token: "not-for-cache", rawStatement: "duplicated raw text" },
     { ...quotes, token: "not-for-cache" }, storage);
   const cached = readReportCache("77", storage);
@@ -38,6 +41,7 @@ test("a new session restores report, display date, FX and existing equity histor
 test("latest successful query replaces the cache, including a deliberately older report date", () => {
   const storage = memory();
   saveReportCache("77", report, quotes, storage);
+  // 最近一次查询可以是回查旧日期，恢复时应以用户最后查看的报表为准。
   const older = { ...report, toDate: "20261208", holdings: [] };
   saveReportCache("77", older, {}, storage);
   assert.deepEqual(readReportCache("77", storage).report, older);

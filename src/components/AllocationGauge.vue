@@ -20,6 +20,7 @@ const glyphs = {
   '.': '0/0/0/0/1', '-': '000/000/111/000/000'
 };
 
+// 把占比数字拼成一条 SVG 点阵路径；遇到未定义的字符时返回 null，交给模板显示原文。
 function dotLabel(text) {
   const rows = Array(5).fill('');
   for (const char of text) {

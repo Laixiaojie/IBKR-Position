@@ -23,11 +23,14 @@ const months = computed(() => {
   });
 });
 
+// 键盘关闭时把焦点还给原按钮，点击外部关闭时则保留用户刚选中的焦点。
 function close(restoreFocus = true) {
   const field = active.value;
   active.value = '';
   if (restoreFocus && field) root.value?.querySelector(`#report-${field}-date`)?.focus();
 }
+
+// 起止日期共用一个日历。再次触发同一字段时收起，切换字段时按新的范围定位月份。
 async function toggle(field, event) {
   if (props.disabled) return;
   if (active.value === field) { close(event?.detail === 0); return; }
@@ -41,14 +44,20 @@ async function toggle(field, event) {
     panel.value?.scrollIntoView({ block: 'nearest' });
   }
 }
+
+// 只向父组件提交当前字段的日期，另一端保持不变。
 function choose(day, event) {
   if (!active.value || props.disabled || day.disabled) return;
   emit(active.value === 'start' ? 'update:from' : 'update:to', day.date);
   close(event?.detail === 0);
 }
+
+// 翻页和下拉选择共用月份边界，只改变浏览中的月份，不提交日期。
 function setMonth(value) {
   month.value = pickerMonth(`${value}-01`, bounds.value);
 }
+
+// 换年时尽量保留月份；输入无效或越界时把控件恢复到实际显示的年份。
 function changeYear(event) {
   const value = Number(event.target.value);
   if (Number.isInteger(value) && value >= Number(bounds.value.min.slice(0, 4)) && value <= Number(bounds.value.max.slice(0, 4))) {
@@ -56,10 +65,14 @@ function changeYear(event) {
   }
   event.target.value = year.value;
 }
+
+// 从月初计算相邻月份，避免从 31 日翻页时跳过较短的月份。
 function moveMonth(offset) {
   const next = new Date(Date.UTC(year.value, monthNumber.value - 1 + offset, 1));
   setMonth(next.toISOString().slice(0, 7));
 }
+
+// 左右按日、上下按周移动焦点。跨月时先渲染目标月，再查找对应的日期按钮。
 async function moveDay(event, date) {
   const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
   if (!(event.key in offsets)) return;
@@ -69,11 +82,14 @@ async function moveDay(event, date) {
   await nextTick();
   panel.value?.querySelector(`[data-date="${next}"]`)?.focus();
 }
+
+// 通过指针按下的位置判断是否点到了组件外；Safari 操作原生选择器时也可能暂时失焦。
 function outside(event) {
-  // Safari 操作原生选择器时可能把焦点移回弹窗或页面，不能仅凭失焦判断用户点了外部。
   const inside = event.composedPath?.().includes(root.value) || root.value?.contains(event.target);
   if (active.value && !inside) close(false);
 }
+
+// 父组件修改日期范围时，把仍在浏览的月份限制在新的范围内。
 watch(() => [props.from, props.to, props.max], () => {
   if (active.value) setMonth(month.value);
 });

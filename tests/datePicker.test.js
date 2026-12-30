@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calendarDays, dateDisabled, movePickerDay, pickerBounds, pickerMonth } from '../src/datePicker.js';
 
+// 用同一个周六分别验证起始日和截止日的周末规则。
 test('shared picker keeps start weekends selectable and disables end weekends', () => {
   const bounds = { min: '2026-11-01', max: '2026-12-09' };
   assert.equal(dateDisabled('2026-12-05', bounds, false), false);
@@ -32,6 +33,7 @@ test('both fields enforce chronological boundaries while allowing same-day selec
 
 test('calendar aligns Mondays first and handles leap years and month lengths', () => {
   const bounds = { min: '1000-01-01', max: '2026-12-09' };
+  // 这个闰月从周四开始，周一到周三应留出三个空格，月末应包含第 29 天。
   const leap = calendarDays('2024-02', bounds, false);
   assert.deepEqual(leap.slice(0, 3), [null, null, null]);
   assert.equal(leap.at(-1).date, '2024-02-29');
@@ -39,6 +41,7 @@ test('calendar aligns Mondays first and handles leap years and month lengths', (
   assert.equal(dateDisabled('2025-02-29', bounds, false), true);
 });
 
+// 跨月和跳过周末可以同时发生，但越过可选边界时焦点必须停在原日期。
 test('keyboard navigation crosses months, skips end-date weekends and stops at bounds', () => {
   const bounds = { min: '2026-01-01', max: '2026-12-09' };
   assert.equal(movePickerDay('2026-12-04', 1, bounds, true), '2026-12-07');

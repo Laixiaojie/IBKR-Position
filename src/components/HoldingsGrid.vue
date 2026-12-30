@@ -2,16 +2,17 @@
 import AllocationPeak from "./AllocationPeak.vue";
 import AllocationRuler from "./AllocationRuler.vue";
 import AllocationLevel from "./AllocationLevel.vue";
+import RollingAmount from "./RollingAmount.vue";
 import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { formatNumber, formatPercent, numeric, signed } from "../format.js";
-import { Activity, ChartPie, Grip, Ruler, ToggleLeft, ToggleRight } from "../icons.js";
+import { Activity, ChartPie, CircleCheck, CircleMinus, Grip, Ruler } from "../icons.js";
 import { cashBreakdown } from "../cashBalances.js";
 import { usePrivacy } from "../usePrivacy.js";
-import { formatNativeMoney, useCurrency } from "../useCurrency.js";
+import { useCurrency } from "../useCurrency.js";
 
 const { numbersHidden, displayNumber, shownValue } = usePrivacy();
-const { currency, formatMoney } = useCurrency();
+const { currency, displayAmount } = useCurrency();
 
 const gaugeKey = 'totalview.allocationStyle';
 const gauges = [
@@ -29,6 +30,7 @@ try {
 const nextGauge = computed(() => gauges[(gauges.indexOf(gauge.value) + 1) % gauges.length]);
 const gaugeTitle = computed(() => `${t('allocationStyle')}：${t(gauge.value.name)} → ${t(nextGauge.value.name)}`);
 
+// 所有卡片共用同一仓位图样式。只保存样式 ID，刷新后再从选项中恢复组件。
 function cycleGauge() {
   gauge.value = nextGauge.value;
   try { localStorage.setItem(gaugeKey, gauge.value.id); } catch {}
@@ -43,12 +45,13 @@ const props = defineProps({
 defineEmits(['toggle-cash']);
 const hkdPair = computed(() => currency.value === 'CNY' ? 'HKD/CNY' : 'USD/HKD');
 const hkdQuote = computed(() => props.quotes[hkdPair.value]);
-// 常见币种固定配色，其他币种按代码取色，避免余额顺序变化时卡片变色。
 const cashHues = { HKD: 201, EUR: 245, CNY: 355, JPY: 329, GBP: 278, CAD: 15, AUD: 166, SGD: 136, CHF: 184 };
+// 常见币种固定配色，其他币种按三位代码计算色相，避免余额顺序变化时卡片变色。
 function cashHue(symbol) {
   return cashHues[symbol] ?? (symbol.charCodeAt(0) * 97 + symbol.charCodeAt(1) * 37 + symbol.charCodeAt(2) * 13) % 360;
 }
 
+// 证券按市值降序排列，现金卡随后展示。占比分母包含全部现金，不随净值的币种开关变化。
 const positions = computed(() => {
   const items = props.holdings.map(holding => {
     const value = numeric(holding.positionValue);
@@ -78,18 +81,21 @@ const track = ref(null);
 const touching = ref(false);
 const hovering = ref(false);
 const looping = ref(positions.value.length > 2);
+// 在展示层应用替代数字和现金开关，避免这些操作触发持仓重排或重置滚动位置。
 const cards = computed(() => {
   const items = positions.value.map((holding, index) => {
     const weight = shownValue(holding.weight, [.345, .234, .123][index % 3]);
+    const nativeCash = holding.isCash && holding.symbol !== 'USD';
+    const amount = holding.isCash ? shownValue(holding.value, 1234.56) : shownValue(holding.profit, 123.45);
     return {
       ...holding,
       excluded: holding.isCash && props.excludedCurrencies.includes(holding.symbol),
       quantity: shownValue(holding.quantity, 123),
-      value: shownValue(holding.value, 1234.56),
-      profit: shownValue(holding.profit, 123.45),
+      amount: nativeCash ? amount : displayAmount(amount),
+      amountCurrency: nativeCash ? holding.symbol : currency.value,
       returnRate: shownValue(holding.returnRate, .123),
-      costBasisPrice: shownValue(holding.costBasisPrice, 123.45),
-      markPrice: shownValue(holding.markPrice, 234.56),
+      costBasisPrice: displayAmount(shownValue(holding.costBasisPrice, 123.45)),
+      markPrice: displayAmount(shownValue(holding.markPrice, 234.56)),
       // 空头或负现金可能使占比为负或超过 100%，只限制图形范围，保留实际读数。
       allocation: displayNumber(formatPercent(weight)),
       gaugeFill: weight === null ? null : Math.min(1, Math.max(0, weight))
@@ -109,6 +115,7 @@ let dragPointer = null;
 let dragStartX = 0;
 let dragStartScroll = 0;
 let dragX = 0;
+// stride 是相邻卡片左边缘的距离，cycle 是从原组首张到副本首张的距离。
 let cycle = 0;
 let stride = 0;
 let pendingScroll = null;
@@ -135,20 +142,24 @@ function measureTrack() {
   offset = loopOffset(pendingScroll ?? offset);
   pendingScroll = offset;
   if (!frame) frame = requestAnimationFrame(animate);
+  // 拖动途中尺寸改变时，以当前位置为新起点，避免下一次移动沿用旧布局的偏移。
   if (dragPointer !== null || touchId !== null) {
     dragStartX = dragX;
     dragStartScroll = offset;
   }
 }
 
+// 把双向滚动位置折回一组卡片内，两次取余让负偏移也能从尾部衔接。
 function loopOffset(value) {
   return cycle > 0 ? ((value % cycle) + cycle) % cycle : 0;
 }
 
+// 方向键每次移动一张卡片；同一帧内连续按键时，在待写入的位置上累加。
 function moveCard(direction) {
   pendingScroll = loopOffset((pendingScroll ?? offset) + stride * direction);
 }
 
+// 每帧优先执行手动滚动，空闲且允许动画时才自动播放。限制时间差可避免恢复时突然跳动。
 function animate(time) {
   const elapsed = lastTime ? Math.min(time - lastTime, 50) : 0;
   lastTime = time;
@@ -166,6 +177,7 @@ function animate(time) {
   frame = looping.value ? requestAnimationFrame(animate) : null;
 }
 
+// 等新卡片渲染完再测量，切换报表后从新列表的第一张开始。
 watch(positions, () => {
   resetInteraction();
   offset = 0;
@@ -199,8 +211,9 @@ onUnmounted(() => {
   document.removeEventListener("visibilitychange", visibilityChanged);
   resetInteraction();
 });
+
+// 捕获鼠标或触控笔的主指针，移出卡片后仍能拖动。手指由触摸事件单独处理，避免重复位移。
 function startDrag(event) {
-  // 手指拖动由触摸事件单独处理，避免同一手势被指针事件重复处理或中途取消。
   if (!looping.value || event.pointerType === "touch" || touchCount > 0 || !event.isPrimary || event.button !== 0) return;
   dragPointer = event.pointerId;
   dragStartX = dragX = event.clientX;
@@ -209,6 +222,7 @@ function startDrag(event) {
   track.value.setPointerCapture(event.pointerId);
 }
 
+// 只跟踪按下时捕获的指针，按起点到当前位置的总位移计算滚动量。
 function drag(event) {
   if (event.pointerId !== dragPointer) return;
   dragX = event.clientX;
@@ -216,6 +230,7 @@ function drag(event) {
   pendingScroll = loopOffset(dragStartScroll + dragStartX - dragX);
 }
 
+// 释放指针捕获。正常抬起时保留最后一次移动，取消或丢失捕获时丢弃尚未写入的位置。
 function releaseTouch(event) {
   if (event && event.pointerId !== dragPointer) return;
   const element = track.value;
@@ -229,6 +244,7 @@ function releaseTouch(event) {
   lastTime = undefined;
 }
 
+// 仅在第一根手指按下时建立拖动起点；多指缩放结束前不恢复单指拖动或自动播放。
 function updateTouches(event) {
   if (!looping.value && !touchCount) return;
   if (event.type !== "touchstart" && touchCount === 0) return;
@@ -251,6 +267,7 @@ function updateTouches(event) {
   lastTime = undefined;
 }
 
+// 位移达到 4 像素后锁定本次手势的方向，避免轻触抖动打断页面纵向滚动。
 function moveTouch(event) {
   if (touchId === null || event.touches.length !== 1) return;
   const touch = event.touches[0];
@@ -273,6 +290,7 @@ function moveTouch(event) {
   pendingScroll = loopOffset(dragStartScroll - dx);
 }
 
+// 失焦、切换数据或卸载时可能收不到抬起事件，主动清除手势和悬停状态。
 function resetInteraction() {
   touchCount = 0;
   touchId = null;
@@ -282,12 +300,13 @@ function resetInteraction() {
   hovering.value = false;
 }
 
+// 页面转入后台时结束交互，避免返回后轮播仍停在拖动状态。
 function visibilityChanged() {
   if (document.hidden) resetInteraction();
 }
 
+// 同步浏览器原生滚动，忽略拖动中的回调和像素取整误差，保留自动播放的小数偏移。
 function trackScroll() {
-  // 同步键盘和滚轮产生的滚动，避免取整后的 scrollLeft 覆盖拖动位置或自动播放的小数偏移。
   if (dragPointer !== null || touchId !== null || pendingScroll !== null) return;
   const actual = track.value.scrollLeft;
   if (Math.abs(actual - offset) > 1) offset = actual;
@@ -314,7 +333,7 @@ function trackScroll() {
     @scroll.passive="trackScroll">
     <article
       v-for="(holding, index) in cards"
-      :key="index"
+      :key="`${index}:${holding.isCash ? 'cash' : 'stock'}:${holding.symbol}`"
       class="holding"
       :class="holding.tone"
       :style="holding.hue != null ? { '--cash-hue': holding.hue } : undefined"
@@ -329,8 +348,9 @@ function trackScroll() {
       </div>
       <div class="holding-totals">
         <div class="holding-label">{{ t(holding.isCash ? 'cash' : 'positionPnl') }}</div>
-        <div class="holding-value" v-if="holding.isCash">{{ displayNumber(holding.symbol === 'USD' ? formatMoney(holding.value) : formatNativeMoney(holding.value, holding.symbol)) }}</div>
-        <div class="holding-value" v-else>{{ displayNumber(signed(holding.profit, formatMoney)) }}</div>
+        <div class="holding-value">
+          <RollingAmount :value="holding.amount" :currency="holding.amountCurrency" :with-sign="!holding.isCash" card />
+        </div>
         <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(signed(holding.returnRate, formatPercent)) }}</div>
         <div v-else-if="holding.symbol === 'HKD' && hkdQuote" class="cash-rate"
           :title="hkdQuote.date ? `Frankfurter · ${displayNumber(hkdQuote.date)}` : 'Frankfurter'">
@@ -338,15 +358,16 @@ function trackScroll() {
         </div>
       </div>
       <div v-if="!holding.isCash" class="holding-prices">
-        <span>{{ t('costPrice') }} {{ displayNumber(formatMoney(holding.costBasisPrice)) }}</span>
-        <span>{{ t('closePrice') }} {{ displayNumber(formatMoney(holding.markPrice)) }}</span>
+        <span>{{ t('costPrice') }} <RollingAmount :value="holding.costBasisPrice" :currency="currency" card /></span>
+        <span>{{ t('closePrice') }} <RollingAmount :value="holding.markPrice" :currency="currency" card /></span>
       </div>
       <button v-else type="button" class="icon-button cash-toggle" role="switch"
         :aria-checked="!holding.excluded" :tabindex="index >= positions.length ? -1 : undefined"
         :aria-label="`${holding.symbol} · ${t('includeCash')}`"
         :title="`${holding.symbol} · ${t(holding.excluded ? 'includeCash' : 'excludeCash')}`"
         @pointerdown.stop @click="$emit('toggle-cash', holding.symbol)">
-        <ToggleLeft v-if="holding.excluded" aria-hidden="true" /><ToggleRight v-else aria-hidden="true" />
+        <CircleMinus v-if="holding.excluded" aria-hidden="true" />
+        <CircleCheck v-else aria-hidden="true" />
       </button>
       <svg v-if="holding.gaugeFill !== null" class="allocation-gauge" viewBox="0 0 48 173" preserveAspectRatio="none" role="img"
         :aria-label="`${t('allocation')} ${holding.allocation}`">
@@ -385,6 +406,7 @@ function trackScroll() {
 .holding {
   --change: var(--text);
   --paper: var(--panel);
+  container-type: inline-size;
   position: relative;
   flex: 0 0 clamp(198px, calc((100% - 48px) / 5), 212px);
   min-width: 0;
@@ -405,10 +427,12 @@ function trackScroll() {
 .up { --change: var(--gain); }
 .down { --change: var(--loss); }
 .cash-position { --change: var(--gold-ink); --paper: var(--gold-surface); color: var(--change); }
-.cash-toggle { align-self: flex-start; margin: auto 0 -10px -10px; color: inherit; }
-.cash-toggle .lucide { width: 26px; height: 26px; }
-.cash-toggle[aria-checked="false"] { opacity: .65; }
-.cash-toggle:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.cash-toggle { align-self: flex-start; margin: auto 0 -10px -11px; border-radius: 50%; color: inherit; }
+.cash-toggle:enabled:hover { color: var(--change); background: color-mix(in srgb, currentColor 8%, transparent); }
+.cash-toggle .lucide { width: 23px; height: 23px; transition: transform .15s ease-out; }
+.cash-toggle:active .lucide { transform: scale(.88); }
+.cash-toggle[aria-checked="true"] :deep(circle) { fill: currentColor; }
+.cash-toggle[aria-checked="true"] :deep(path) { stroke: var(--paper); stroke-width: 2.4; }
 .foreign-cash {
   --tint: hsl(var(--cash-hue) 72% 51%);
   --paper: color-mix(in srgb, var(--tint) 10%, var(--panel));
@@ -426,7 +450,7 @@ function trackScroll() {
 .stock-symbol { font: 700 19px/1.15 Consolas, ui-monospace, monospace; }
 .stock-symbol.long-symbol { font-size: 16px; }
 .holding-quantity, .holding-label, .holding-prices { font-size: 11px; line-height: 1.35; opacity: .76; }
-.holding-totals { display: grid; gap: 3px; }
+.holding-totals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .holding-value { font: 600 22px/1.2 var(--data-font); }
 .holding-change { font: 600 14px/1.2 var(--data-font); color: var(--change); }
 .cash-rate { font: 500 12px/1.4 var(--data-font); opacity: .8; }

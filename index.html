@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>
+    // 在加载样式和 Vue 之前恢复主题，避免深色模式下首屏先闪过浅色背景。
     try {
       document.documentElement.dataset.theme = localStorage.getItem("totalview.theme") === "dark" ? "dark" : "light";
     } catch { document.documentElement.dataset.theme = "light"; }

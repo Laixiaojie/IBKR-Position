@@ -4,6 +4,7 @@ import { HISTORY_LIMIT } from "./equityHistory.js";
 let initialLanguage = "zh";
 try { initialLanguage = localStorage.getItem("totalview.language") === "en" ? "en" : "zh"; } catch {}
 export const language = ref(initialLanguage);
+// 每项按 [中文, 英文] 排列，查询阶段名和错误码也可直接作为翻译键。
 const messages = {
   equityTrend: ["净值走势", "Equity trend"],
   trendDays: ["净值走势显示天数", "Equity chart range"], days: ["天", "days"],
@@ -69,12 +70,17 @@ const messages = {
   save: ["保存", "Save"], saveFailed: ["保存失败，请允许浏览器使用本地存储。", "Could not save. Please allow local storage in your browser."],
   syncFailed: ["同步失败", "Sync failed"]
 };
+// 缺少译文时返回原键，让未收录的服务端错误码仍可见。
 export function t(key) { return messages[key]?.[language.value === "en" ? 1 : 0] ?? key; }
+
+// 先切换当前页面的语言，即使浏览器禁止保存偏好也能立即生效。
 export function toggleLanguage() {
   language.value = language.value === "zh" ? "en" : "zh";
   updateDocument();
   try { localStorage.setItem("totalview.language", language.value); } catch {}
 }
+
+// 首次加载和切换语言时，同步更新页面语言标记与浏览器标签标题。
 function updateDocument() {
   document.documentElement.lang = language.value === "zh" ? "zh-CN" : "en";
   document.title = `${t("title")} · IBKR`;

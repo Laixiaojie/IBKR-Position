@@ -15,11 +15,14 @@ import { ArrowRight, CircleAlert, FileChartColumn, Globe, LoaderCircle, Moon, Su
 
 const storageKey = "totalview.flexCredentials";
 const trendDaysKey = "totalview.trendDays";
+// 趋势天数全局共用，排除哪些现金币种则按查询模板分别保存。
 const exclusionsKey = queryId => `totalview.excludedCash.v1.${encodeURIComponent(queryId)}`;
 const numbersHidden = ref(false);
 provide("numbersHidden", numbersHidden);
 const replaceNumbers = ref(false);
 provide("replaceNumbers", replaceNumbers);
+
+// 首屏只读本地设置。存储不可用时以未配置状态启动，让用户仍能打开设置。
 function readSettings() {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey));
@@ -53,12 +56,14 @@ const equityHistory = ref([]);
 const excludedCurrencies = ref([]);
 const quotes = ref({});
 const fxRate = computed(() => quotes.value['USD/CNY']?.rate ?? null);
+// 仅为展示补齐同日港币折算值，报表缓存仍使用原始数据。
 const displayReport = computed(() => withHkdFallback(report.value, quotes.value));
 const displayCurrency = ref("USD");
 const rateBusy = ref(false);
 provide("displayCurrency", displayCurrency);
 provide("displayFxRate", fxRate);
 
+// 启动或切换查询模板时一并恢复报表、报价、历史和现金开关，避免沿用上个模板的数据。
 function restoreReport(queryId) {
   replaceNumbers.value = false;
   const cache = readReportCache(queryId);
@@ -76,6 +81,7 @@ function restoreReport(queryId) {
 }
 restoreReport(saved.value.queryId);
 
+// 只改变净值计算中要排除的币种，不删除现金卡片，也不改写历史快照。
 function toggleCash(symbol) {
   const codes = excludedCurrencies.value;
   excludedCurrencies.value = codes.includes(symbol) ? codes.filter(code => code !== symbol) : [...codes, symbol];
@@ -83,6 +89,7 @@ function toggleCash(symbol) {
   catch { error.value = t('saveFailed'); }
 }
 
+// 切换显示币种只用已有报价；缺少美元兑人民币汇率时保留美元并提示用户。
 function toggleCurrency() {
   if (rateBusy.value || busy.value) return;
   if (displayCurrency.value === "CNY") {
@@ -94,11 +101,13 @@ function toggleCurrency() {
   else error.value = t("rateFailed");
 }
 
+// 首次配置和编辑共用弹窗，打开时清除上次查询留下的错误提示。
 function openAccount() {
   loginOpen.value = true;
   error.value = "";
 }
 
+// 等弹窗从页面移除后，再把键盘焦点还给账户按钮。
 async function closeAccount() {
   loginOpen.value = false;
   error.value = "";
@@ -106,6 +115,7 @@ async function closeAccount() {
   accountLogo.value?.focus();
 }
 
+// 保存设置本身不发起查询。只有模板 ID 改变时才重新加载对应的本地报表。
 async function saveSettings(credentials, costRate, days) {
   try {
     const queryChanged = saved.value.queryId !== credentials.queryId;
@@ -122,6 +132,7 @@ async function saveSettings(credentials, costRate, days) {
   }
 }
 
+// 手动同步：无报表时查询设置中的区间，已有报表时刷新并补查近期历史。
 async function sync() {
   if (busy.value) return;
   if (!hasCredentials.value) return openAccount();
@@ -132,11 +143,13 @@ async function sync() {
   try {
     const warnings = new Set();
     equityHistory.value = mergeEquityHistory([...equityHistory.value, ...readEquityHistory(queryId)]);
+    // 每取回一天就合并最新的本地历史。写入失败只提示一次，已算出的净值仍可展示。
     function savePoint(data) {
       equityHistory.value = recordEquity([...readEquityHistory(queryId), ...equityHistory.value], withHkdFallback(data, quotes.value));
       try { saveEquityHistory(queryId, equityHistory.value); }
       catch { warnings.add(t("historySaveFailed")); }
     }
+    // 只有选作当前报表的结果才更新页面、设置中的日期和报表缓存。
     function showReport(data) {
       report.value = data;
       const next = { ...credentials, fromDate: reportDay(data.fromDate), toDate: reportDay(data.toDate) };
@@ -147,6 +160,7 @@ async function sync() {
       catch { warnings.add(t("reportSaveFailed")); }
     }
     const refreshing = Boolean(report.value);
+    // 按标准化后的截止日判断是否补录，零净值也算已有记录。
     const hasPoint = day => equityHistory.value.some(item => item.date === day);
     if (refreshing && !hasPoint(reportDay(report.value.toDate))) savePoint(report.value);
     // 设置中指定了尚未记录的新截止日时，先查该区间，补查历史时也保留这份报表。
@@ -170,10 +184,12 @@ async function sync() {
     if (refreshing) {
       const failures = await refreshHistory(credentials, equityHistory.value, data => {
         savePoint(data);
+        // 自定义查询优先保留用户选定的区间；普通刷新也不让较早的补查结果覆盖当前报表。
         if (!custom && data.toDate >= report.value.toDate) showReport(data);
       }, { refreshedDay: custom ? reportDay(report.value.toDate) : undefined });
       for (const { day, error } of failures) warnings.add(`${day}: ${t(error.code || 'syncFailed')}`);
     }
+    // 即使本轮没有换掉当前报表，也要让下次打开页面时能恢复本轮的报价。
     if (refreshing && !initialReport) {
       try { saveReportCache(queryId, report.value, rates); }
       catch { warnings.add(t('reportSaveFailed')); }
@@ -217,10 +233,10 @@ async function sync() {
     </header>
     <div v-if="report" class="dashboard page-width">
       <p v-if="error && !loginOpen" class="message" role="alert"><CircleAlert aria-hidden="true" />{{ error }}</p>
-      <PortfolioSummary :report="displayReport" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
+      <PortfolioSummary :key="saved.queryId" :report="displayReport" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
         :excluded-currencies="excludedCurrencies"
         :trend-days="trendDays" :rate-busy="rateBusy" :busy="busy" @currency-toggle="toggleCurrency" @refresh="sync" />
-      <HoldingsGrid :holdings="report.holdings" :cash-balances="displayReport.cashBalances"
+      <HoldingsGrid :key="`holdings:${saved.queryId}`" :holdings="report.holdings" :cash-balances="displayReport.cashBalances"
         :quotes="quotes"
         :excluded-currencies="excludedCurrencies" @toggle-cash="toggleCash" />
       <TradeRecords :trades="report.trades" :report-date="report.toDate" />

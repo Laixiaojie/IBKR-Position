@@ -4,8 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parse, compileScript } from '@vue/compiler-sfc';
 import { createRenderer, h, markRaw, nextTick, reactive } from 'vue';
 
-// Exercise the real Vue component with an in-memory renderer. These tests model
-// event ordering; they are not a substitute for physical iOS/WebKit testing.
+// 用内存渲染器运行真实日历组件，验证焦点和指针事件的先后顺序，不能替代 iOS 真机测试。
 const file = new URL('../src/components/DateRangePicker.vue', import.meta.url);
 const { descriptor } = parse(readFileSync(file, 'utf8'));
 const compiled = compileScript(descriptor, { id: 'date-picker-test', inlineTemplate: true }).content
@@ -17,7 +16,10 @@ let Picker;
 try { ({ default: Picker } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`)); }
 finally { globalThis.document = initialDocument; }
 
+// 按文档顺序展开包含根节点的子树，供包含关系判断和焦点查找共用。
 function descendants(node) { return [node, ...node.children.flatMap(descendants)]; }
+
+// 只模拟日历及测试使用的选择器，例如已选且可用的日期按钮。
 function matches(node, selector) {
   if (selector.startsWith('#')) return node.props.id === selector.slice(1);
   if (selector.includes('.day') && !String(node.props.class || '').split(' ').includes('day')) return false;
@@ -31,8 +33,11 @@ class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.props = {}; this.parent = null; markRaw(this); }
   contains(node) { return descendants(this).includes(node); }
   querySelector(selector) { return descendants(this).find(node => matches(node, selector)); }
+  // 先更新活动元素再派发事件，监听器读取到的就是新的焦点。
   focus() { document.activeElement = this; document.send('focusin', this); }
 }
+
+// 用响应式状态接收起止日期更新。卸载时恢复全局对象，隔离各用例的事件监听器。
 function mount() {
   const previousDocument = globalThis.document, previousNode = globalThis.Node;
   const doc = new EventTarget();
@@ -68,6 +73,7 @@ function mount() {
   const container = new Element('main');
   app.mount(container);
   return { state, doc, find: selector => container.querySelector(selector),
+    // detail 为 0 表示键盘触发；等待 Vue 完成更新后再断言焦点和面板状态。
     async click(node, detail = 1) { assert.ok(node); node.props.onClick({ detail, target: node }); await nextTick(); },
     cleanup() { app.unmount(); globalThis.document = previousDocument; globalThis.Node = previousNode; }
   };

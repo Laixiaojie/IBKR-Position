@@ -12,6 +12,7 @@ const closures = new Set([
   '2028-07-04', '2028-09-04', '2028-11-23', '2028-12-25'
 ]);
 
+// 从本地昨天开始倒推 8 个交易日，最新的排在前面。用 UTC 逐日回退，避免跨夏令时偏移。
 export function recentTradingDays(now = new Date()) {
   const cursor = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
   const days = [];
@@ -23,6 +24,7 @@ export function recentTradingDays(now = new Date()) {
   return days;
 }
 
+// 刷新最近的交易日并补齐缺口。每次等 onReport 处理完该日报表再继续，最后返回查询失败的日期和原因。
 export async function refreshHistory(credentials, history, onReport, { now = new Date(), fetcher, wait, refreshedDay } = {}) {
   const known = new Set(mergeEquityHistory(history).map(entry => entry.date));
   const failures = [];
@@ -32,10 +34,11 @@ export async function refreshHistory(credentials, history, onReport, { now = new
     if (day === refreshedDay || (day !== days[0] && known.has(day))) continue;
     let report;
     try {
-      // 逐日串行补查，等当日报表轮询结束后再提交下一个请求。
+      // 补查只请求单日，不沿用设置中的整段交易区间。
       report = await fetchFrontendStatement({ ...credentials, fromDate: day, toDate: day }, { now, fetcher, wait });
     } catch (error) {
       failures.push({ day, error });
+      // 认证、权限或限流错误会影响后续请求，遇到这些错误就停止本轮补查。
       if (['HTTP 401', 'HTTP 403', 'HTTP 429', 'IBKR 1012', 'IBKR 1015'].includes(error.code)) break;
       continue;
     }

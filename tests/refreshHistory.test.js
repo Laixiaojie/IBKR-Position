@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import { recentTradingDays, refreshHistory } from '../src/refreshHistory.js';
 import { recordEquity } from '../src/equityHistory.js';
 
+// 固定在圣诞节后的周一，同时覆盖周末、全天休市和提前收市三种情况。
 const now = new Date(2026, 11, 28);
 const credentials = { token: 'test', queryId: '123', fromDate: '2026-10-01', toDate: '2026-10-30' };
 const days = recentTradingDays(now);
 const cached = days.map(date => ({ date, value: 0 }));
 const success = '<Status>Success</Status><ReferenceCode>123</ReferenceCode>';
 const statement = 'CurrencyPrimary|NetCashBalanceSLB\nUSD|500';
+// 模拟代理的文本响应，让补查流程仍经过客户端的状态判断和报表解析。
 const reply = text => ({ ok: true, text: async () => text });
 
 test('eight prior sessions skip weekends and Christmas but include the early close', () => {
@@ -20,6 +22,7 @@ test('eight prior sessions skip weekends and Christmas but include the early clo
 test('refresh latest and fill only gaps, persisting each report before the next request', async () => {
   const events = [];
   let pending = true;
+  // 首次轮询多等一次，把提交、轮询和保存放在同一事件序列里检查串行顺序。
   const fetcher = async (url, request) => {
     const { fd, td } = JSON.parse(request.body);
     if (url.endsWith('SendRequest')) {
@@ -43,11 +46,13 @@ test('refresh latest and fill only gaps, persisting each report before the next 
 test('retry a failed latest date and refresh it again even with a complete window', async () => {
   let history = cached.slice(2);
   const sent = [];
+  // 仅让第一次提交失败，后续刷新即可验证失败日期会被重试。
   const fetcher = async (url, request) => {
     if (url.endsWith('GetStatement')) return reply(statement);
     sent.push(JSON.parse(request.body).td);
     return reply(sent.length === 1 ? '<ErrorCode>1004</ErrorCode>' : success);
   };
+  // 连续刷新共用上次成功写入的历史，模拟用户多次点击刷新。
   const run = () => refreshHistory(credentials, history, data => {
     history = recordEquity(history, data);
   }, { now, fetcher, wait: async () => {} });
@@ -62,6 +67,7 @@ test('retry a failed latest date and refresh it again even with a complete windo
 
 test('a custom query ending on the latest day avoids a duplicate request but still fills gaps', async () => {
   const sent = [];
+  // 每个日期只统计提交请求，避免把取报表的轮询误计为重复补查。
   const fetcher = async (url, request) => {
     if (url.endsWith('GetStatement')) return reply(statement);
     sent.push(JSON.parse(request.body).td);

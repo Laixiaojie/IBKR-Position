@@ -16,12 +16,15 @@ const daysLabel = computed(() => `${days.value} ${t('days')}`);
 const defaults = flexDateRange();
 const maxEndDate = reportDay(defaults.toDate);
 const toDate = props.saved.toDate || maxEndDate;
+
+// 优先沿用已存的起始日；缺失时从已选截止日推算，旧截止日失效则回退到默认区间的起点。
 function initialStart() {
   if (props.saved.fromDate) return props.saved.fromDate;
   try { return reportDay(flexDateRange(new Date(), toDate).fromDate); }
   catch { return reportDay(defaults.fromDate); }
 }
 const form = ref({ ...props.saved, fromDate: initialStart(), toDate });
+// 与实际提交请求共用日期校验，确保表单能提前提示区间过长等错误。
 const dateError = computed(() => {
   try { flexDateRange(new Date(), form.value.toDate, form.value.fromDate); return ""; }
   catch (cause) { return t(cause.code); }

@@ -4,6 +4,7 @@ import { fetchExchangeRate, fetchExchangeRates, withHkdFallback } from '../src/e
 import { portfolioEquity, recordEquity, equitySeries } from '../src/equityHistory.js';
 import { readReportCache } from '../src/reportCache.js';
 
+// 故意让各货币对的报价日期不同，防止把美元兑人民币的日期套用到港币折算上。
 const quotes = {
   'USD/CNY': { rate: 7.2, date: '2026-12-28' },
   'USD/HKD': { rate: 7.8, date: '2026-12-29' },
@@ -16,6 +17,7 @@ const report = { toDate: '20261229', holdings: [{ symbol: 'A', positionValue: 20
 
 test('two currency codes select the Frankfurter pair directly without credentials or a proxy', async () => {
   const calls = [];
+  // 根据实际请求的货币对返回报价，避免用固定响应掩盖请求方向写反的问题。
   const fetcher = async (url, options) => {
     calls.push({ url, credentials: options.credentials, referrer: options.referrerPolicy });
     const params = new URL(url).searchParams;
@@ -46,6 +48,7 @@ test('invalid codes, unexpected responses and network failures cannot supply a r
   for (const invalid of [{ base: 'USD' }, { amount: 100 }, { rates: { USD: 1 } }, { rates: { CNY: 0 } }, { rates: { CNY: '0.85' } }]) {
     assert.equal(await fetchExchangeRate('HKD', 'CNY', async () => Response.json({ ...data, ...invalid })), null);
   }
+  // 同一批查询中分别模拟断网和 HTTP 错误，成功的报价仍应保留。
   const partial = await fetchExchangeRates(async url => {
     if (url.includes('base=HKD')) throw new Error('offline');
     if (url.endsWith('symbols=HKD')) return new Response('', { status: 503 });
@@ -74,6 +77,7 @@ test('IBKR direct FX and a single balance inferred from BASE_SUMMARY both outran
   const summary = { ...report, cashBalances: [...report.cashBalances, { currencyPrimary: 'BASE_SUMMARY', netCashBalanceSLB: 149 }] };
   assert.equal(withHkdFallback(summary, quotes), summary);
   assert.equal(recordEquity([], summary)[0].cashByCurrency.HKD, 99);
+  // 两笔外币都缺汇率时，先用同日报价折算港币，剩下的欧元金额就能由汇总反推。
   const multiple = { ...report, cashBalances: [...summary.cashBalances, { currencyPrimary: 'EUR', netCashBalanceSLB: -1 }] };
   const point = recordEquity([], withHkdFallback(multiple, quotes))[0];
   assert.equal(point.value, 349);

@@ -8,9 +8,11 @@ import { recordEquity, readEquityHistory, saveEquityHistory } from '../src/equit
 const origin = 'https://laixiaojie.github.io';
 const env = { ALLOWED_ORIGINS: `${origin},http://localhost:5173` };
 const params = { t: '123456', q: '77', v: '3', fd: '20261108', td: '20261208' };
+// 默认构造一份合法的提交请求，各用例只覆盖要验证的路径、参数或请求头。
 const request = (path = '/ibkr-flex/SendRequest', body = params, extra = {}) => new Request(`https://proxy.example${path}`, {
   method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...extra
 });
+// 预检和非法请求都应在 Worker 内结束，不能向上游发起请求。
 const unexpected = async () => { assert.fail('Upstream must not be called'); };
 
 test('CORS allows the configured site and local dev; rejects unrelated sites and preflight headers', async () => {
@@ -98,6 +100,7 @@ test('frontend sends both requests, retries pending, parses locally and persists
     '<ErrorCode>1019</ErrorCode>', raw];
   const report = await fetchFrontendStatement({ token: '123456', queryId: '77' }, {
     now: new Date(2026, 11, 9), wait: async () => {}, proxyBase: 'https://proxy.example',
+    // 把前端请求交给真实的 Worker 处理，只在访问上游时依次返回引用码、等待状态和报表。
     fetcher: (url, options) => {
       assert.equal(new URL(url).search, '');
       return forwardRequest(new Request(url, { ...options, headers: { ...options.headers, Origin: origin } }), env,

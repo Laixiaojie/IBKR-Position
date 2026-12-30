@@ -1,12 +1,15 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
+import { animate, useReducedMotion } from "motion-v";
+import { trendTiming } from "../overviewMotion.js";
 import { t } from "../i18n.js";
 import { useCurrency } from "../useCurrency.js";
 import { usePrivacy } from "../usePrivacy.js";
 
 const props = defineProps({ history: { type: Array, default: () => [] }, incomplete: Boolean });
 const { formatMoney } = useCurrency();
-const { numbersHidden, displayNumber } = usePrivacy();
+const { numbersHidden, replaceNumbers, displayNumber } = usePrivacy();
+const reducedMotion = useReducedMotion();
 const selected = ref(null);
 watch(() => props.history, () => { selected.value = null; });
 const points = computed(() => {
@@ -20,21 +23,46 @@ const points = computed(() => {
     y: high === low ? 55 : 99 - (item.value - low) / (high - low) * 88
   }));
 });
-const line = computed(() => points.value.map((point, i) => `${i ? 'L' : 'M'}${point.x},${point.y}`).join(' '));
+// 只插值同一批日期的纵坐标，读数始终使用真实终值。连续点击时从当前画面继续。
+const drawn = shallowRef(points.value);
+watch([points, reducedMotion, numbersHidden, replaceNumbers], ([next, reduce, hidden, demo], [prev, , , wasDemo], cleanup) => {
+  const from = drawn.value;
+  if (reduce || hidden || demo || wasDemo || next === prev || next.length < 2 || next.length !== from.length
+    || next.some((point, i) => point.date !== from[i].date) || next.every((point, i) => point.y === from[i].y)) {
+    drawn.value = next;
+    return;
+  }
+  const animation = animate(0, 1, {
+    ...trendTiming,
+    onUpdate(progress) {
+      drawn.value = next.map((point, i) => ({ ...point, y: from[i].y + (point.y - from[i].y) * progress }));
+    },
+    onComplete() { drawn.value = next; }
+  });
+  cleanup(() => animation.stop());
+});
+const line = computed(() => drawn.value.map((point, i) => `${i ? 'L' : 'M'}${point.x},${point.y}`).join(' '));
+// 将折线坐标换成百分比并沿底边闭合，供背景点阵随图表尺寸裁剪。
 const area = computed(() => {
-  const coords = points.value.map(({ x, y }) => `${x / 360 * 100}% ${y / 110 * 100}%`);
-  return `polygon(0 100%, 0 ${points.value[0].y / 110 * 100}%, ${coords.join(', ')}, 100% ${points.value.at(-1).y / 110 * 100}%, 100% 100%)`;
+  const coords = drawn.value.map(({ x, y }) => `${x / 360 * 100}% ${y / 110 * 100}%`);
+  return `polygon(0 100%, 0 ${drawn.value[0].y / 110 * 100}%, ${coords.join(', ')}, 100% ${drawn.value.at(-1).y / 110 * 100}%, 100% 100%)`;
 });
 const active = computed(() => selected.value === null ? null : points.value[selected.value]);
-const marker = computed(() => active.value ?? points.value.at(-1));
+const marker = computed(() => drawn.value.at(selected.value ?? -1));
+
+// 把指针横坐标换到 SVG 的 360 单位坐标系，按实际距离选点，兼容日期间隔不均的情况。
 function select(event) {
   const rect = event.currentTarget.getBoundingClientRect();
   const x = (event.clientX - rect.left) / rect.width * 360;
   selected.value = points.value.reduce((nearest, point, index, list) => Math.abs(point.x - x) < Math.abs(list[nearest].x - x) ? index : nearest, 0);
 }
+
+// 触屏抬手后保留读数，鼠标移出时恢复到最新净值点。
 function leave(event) {
   if (event.pointerType !== 'touch') selected.value = null;
 }
+
+// 键盘按已有记录逐点移动，无选中项时从最新记录起步，首尾不循环。
 function step(direction) {
   selected.value = Math.max(0, Math.min(points.value.length - 1, (selected.value ?? points.value.length - 1) + direction));
 }
