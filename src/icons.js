@@ -2,5 +2,5 @@
 export {
   Activity, ArrowRight, ArrowRightLeft, Binary, CalendarDays, ChartPie, ChevronLeft, ChevronRight,
   CircleAlert, CircleCheck, CircleMinus, Dice5, DollarSign, Eye, EyeOff, FileChartColumn, Globe, Grip, Hash, Info,
-  JapaneseYen, KeyRound, LoaderCircle, LockKeyhole, Moon, RefreshCw, Rows3, Ruler, Sun, X
+  GalleryHorizontal, JapaneseYen, KeyRound, LayoutGrid, LoaderCircle, LockKeyhole, Moon, RefreshCw, Rows3, Ruler, Sun, X
 } from "@lucide/vue";

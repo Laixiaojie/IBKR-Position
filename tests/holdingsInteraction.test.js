@@ -149,7 +149,7 @@ test('allocation styles switch every card without moving the carousel or reveali
   const ui = mount({ reducedMotion: true });
   try {
     const buttons = ui.track.parent.children[0].children.filter(el => el.tag === 'button');
-    assert.equal(buttons.length, 1);
+    assert.equal(buttons.length, 2);
     const [button] = buttons;
     assert.equal(button.props.class, 'icon-button');
     const gauges = ui.track.children.map(card => card.children.find(el => el.props.class === 'allocation-gauge'));
@@ -169,6 +169,39 @@ test('allocation styles switch every card without moving the carousel or reveali
         assert.equal(text(gauge), '****');
       }
     }
+  } finally { ui.cleanup(); }
+});
+
+test('两列平铺结束拖动并移除轮播副本，调整宽度和更新数据不重启轮播，切回后恢复', async () => {
+  const ui = mount();
+  try {
+    const [, layout] = ui.track.parent.children[0].children.filter(el => el.tag === 'button');
+    assert.equal(layout.props['aria-label'], '切换为两列平铺');
+    ui.mouseDown(); ui.mouseMove(65); ui.step();
+    assert.equal(ui.track.scroll, 35);
+    layout.props.onClick();
+    await nextTick();
+    assert.equal(layout.props['aria-label'], '切换为横向轮播');
+    assert.equal(ui.track.props.class, 'position-grid');
+    assert.equal(ui.track.props.tabindex, undefined);
+    assert.equal(ui.track.props['aria-roledescription'], undefined);
+    assert.equal(ui.track.captures.size, 0);
+    assert.equal(ui.track.scroll, 0);
+    assert.equal(ui.track.children.length, 3);
+    assert.equal(ui.frames.size, 0);
+    ui.resize(140, 2);
+    ui.state.holdings.push({ symbol: 'CCC', positionValue: 150 });
+    await nextTick();
+    assert.deepEqual(ui.track.children.map(card => card.firstElementChild.firstElementChild.text), ['BBB', 'CCC', 'AAA', 'USD']);
+    ui.down(); assert.equal(ui.move(50).defaultPrevented, false); ui.up(); ui.step();
+    assert.equal(ui.track.scroll, 0);
+    assert.equal(ui.frames.size, 0);
+    layout.props.onClick();
+    await nextTick(); ui.step();
+    assert.equal(ui.track.children.length, 8);
+    assert.equal(ui.track.props.tabindex, 0);
+    ui.step();
+    assert.ok(ui.track.scroll > 0);
   } finally { ui.cleanup(); }
 });
 

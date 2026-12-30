@@ -6,7 +6,7 @@ import RollingAmount from "./RollingAmount.vue";
 import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { formatNumber, formatPercent, numeric, signed } from "../format.js";
-import { Activity, ChartPie, CircleCheck, CircleMinus, Grip, Ruler } from "../icons.js";
+import { Activity, ChartPie, CircleCheck, CircleMinus, GalleryHorizontal, Grip, LayoutGrid, Ruler } from "../icons.js";
 import { cashBreakdown } from "../cashBalances.js";
 import { usePrivacy } from "../usePrivacy.js";
 import { useCurrency } from "../useCurrency.js";
@@ -15,6 +15,9 @@ const { numbersHidden, displayNumber, shownValue } = usePrivacy();
 const { currency, displayAmount } = useCurrency();
 
 const gaugeKey = 'totalview.allocationStyle';
+const layoutKey = 'totalview.holdingsLayout';
+const grid = ref(false);
+const layoutTitle = computed(() => t(grid.value ? 'showCarousel' : 'showGrid'));
 const gauges = [
   { id: 'peak', name: 'allocationPeak', icon: Activity, component: AllocationPeak },
   { id: 'ruler', name: 'allocationRuler', icon: Ruler, component: AllocationRuler },
@@ -25,7 +28,13 @@ const gauge = shallowRef(gauges[0]);
 try {
   const saved = localStorage.getItem(gaugeKey);
   gauge.value = gauges.find(option => option.id === saved) ?? gauges[0];
+  grid.value = localStorage.getItem(layoutKey) === 'grid';
 } catch {}
+
+function toggleLayout() {
+  grid.value = !grid.value;
+  try { localStorage.setItem(layoutKey, grid.value ? 'grid' : 'carousel'); } catch {}
+}
 
 const nextGauge = computed(() => gauges[(gauges.indexOf(gauge.value) + 1) % gauges.length]);
 const gaugeTitle = computed(() => `${t('allocationStyle')}：${t(gauge.value.name)} → ${t(nextGauge.value.name)}`);
@@ -80,7 +89,7 @@ const positions = computed(() => {
 const track = ref(null);
 const touching = ref(false);
 const hovering = ref(false);
-const looping = ref(positions.value.length > 2);
+const looping = ref(!grid.value && positions.value.length > 2);
 // 在展示层应用替代数字和现金开关，避免这些操作触发持仓重排或重置滚动位置。
 const cards = computed(() => {
   const items = positions.value.map((holding, index) => {
@@ -133,7 +142,10 @@ function measureTrack() {
   const element = track.value;
   if (!element) return;
   const [first, second] = element.children;
-  if (!first) {
+  if (grid.value || !first) {
+    cancelAnimationFrame(frame);
+    frame = null;
+    pendingScroll = null;
     looping.value = false;
     cycle = stride = 0;
     return;
@@ -159,7 +171,9 @@ function loopOffset(value) {
 }
 
 // 方向键每次移动一张卡片；同一帧内连续按键时，在待写入的位置上累加。
-function moveCard(direction) {
+function moveCard(event, direction) {
+  if (!looping.value) return;
+  event.preventDefault();
   pendingScroll = loopOffset((pendingScroll ?? offset) + stride * direction);
 }
 
@@ -181,11 +195,11 @@ function animate(time) {
   frame = looping.value ? requestAnimationFrame(animate) : null;
 }
 
-// 等新卡片渲染完再测量，切换报表后从新列表的第一张开始。
-watch(positions, () => {
+// 切换报表或布局时结束拖动，等新布局生效后再测量轮播宽度。
+watch([positions, grid], () => {
   resetInteraction();
   offset = 0;
-  pendingScroll = 0;
+  track.value.scrollLeft = 0;
   measureTrack();
 }, { flush: 'post' });
 onMounted(() => {
@@ -324,14 +338,18 @@ function trackScroll() {
     <button type="button" class="icon-button" :aria-label="gaugeTitle" :title="gaugeTitle" @click="cycleGauge">
       <component :is="gauge.icon" aria-hidden="true" />
     </button>
+    <button type="button" class="icon-button" :aria-label="layoutTitle" :title="layoutTitle" @click="toggleLayout">
+      <GalleryHorizontal v-if="grid" aria-hidden="true" />
+      <LayoutGrid v-else aria-hidden="true" />
+    </button>
   </div>
 
-  <section ref="track" class="position-carousel" :aria-label="t('carousel')"
-    :aria-roledescription="t('carousel')" :tabindex="looping ? 0 : undefined"
-    @keydown.left.prevent="moveCard(-1)" @keydown.right.prevent="moveCard(1)"
+  <section ref="track" :aria-label="t(grid ? 'holdings' : 'carousel')"
+    :aria-roledescription="grid ? undefined : t('carousel')" :tabindex="looping ? 0 : undefined"
+    @keydown.left="moveCard($event, -1)" @keydown.right="moveCard($event, 1)"
     @pointerenter="hovering = $event.pointerType === 'mouse'"
     @pointerleave="hovering = false"
-    :class="{ dragging: touching, looping }"
+    :class="[grid ? 'position-grid' : 'position-carousel', { dragging: touching, looping }]"
     @pointerdown="startDrag" @pointermove="drag" @lostpointercapture="releaseTouch"
     @touchstart.passive="updateTouches" @touchmove="moveTouch"
     @scroll.passive="trackScroll">
@@ -383,6 +401,9 @@ function trackScroll() {
 </template>
 
 <style scoped>
+.section-head h2 { margin-right: auto; }
+.position-grid, .position-carousel { gap: 12px; }
+.position-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .allocation-gauge {
   position: absolute;
   inset: 0 0 0 auto;
@@ -396,7 +417,6 @@ function trackScroll() {
 }
 .position-carousel {
   display: flex;
-  gap: 12px;
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
@@ -459,4 +479,17 @@ function trackScroll() {
 .holding-change { font: 600 14px/1.2 var(--data-font); color: var(--change); }
 .cash-rate { font: 500 12px/1.4 var(--data-font); opacity: .8; }
 .holding-prices { font-family: var(--data-font); margin-top: auto; min-height: 33px; align-content: end; }
+@media (max-width: 520px) {
+  .position-grid, .position-carousel { gap: 8px; }
+  .holding { flex-basis: calc((100% - 8px) / 2); padding: 12px 40px 12px 12px; gap: 10px; }
+  .allocation-gauge { width: 40px; }
+  .cash-rate { font-size: 11px; }
+  .holding-prices { flex-direction: column; align-content: start; }
+}
+@media (max-width: 360px) {
+  .holding { padding-inline: 9px 36px; }
+  .allocation-gauge { width: 36px; }
+  .stock-symbol { font-size: 16px; }
+  .cash-rate { font-size: 10px; }
+}
 </style>
