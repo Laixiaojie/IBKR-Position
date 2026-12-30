@@ -3,14 +3,15 @@ import { computed } from "vue";
 import EquityTrend from "./EquityTrend.vue";
 import { t } from "../i18n.js";
 import { Binary, CalendarDays, Dice5, DollarSign, Eye, EyeOff, JapaneseYen, LoaderCircle, RefreshCw } from "../icons.js";
-import { equityChange, portfolioEquity, reportDay } from "../equityHistory.js";
+import { equityChange, equitySeries, portfolioEquity, recordEquity, reportDay } from "../equityHistory.js";
 import { formatNumber, numeric, signed } from "../format.js";
 import { useCurrency } from "../useCurrency.js";
 import { usePrivacy } from "../usePrivacy.js";
 
 const props = defineProps({
   report: { type: Object, required: true },
-  history: Array,
+  history: { type: Array, default: () => [] },
+  excludedCurrencies: { type: Array, default: () => [] },
   trendDays: Number,
   fxRate: Number,
   costFxRate: [Number, String],
@@ -27,12 +28,17 @@ const reportDate = computed(() => reportDay(props.report.toDate).replaceAll("-",
 const equity = computed(() => {
   const hasValue = props.report.holdings.some(row => numeric(row.positionValue) !== null)
     || props.report.cashBalances.some(row => numeric(row.netCashBalanceSLB) !== null);
-  return hasValue ? portfolioEquity(props.report) : null;
+  return hasValue ? portfolioEquity(props.report, props.excludedCurrencies) : null;
 });
-const dailyChange = computed(() => equity.value === null ? null : equityChange(props.history, props.report));
+const dailyChange = computed(() => equity.value === null ? null : equityChange(props.history, props.report, props.excludedCurrencies));
 // 仅截取折线图最近有记录的日期，今日盈亏仍用完整历史查找前一条记录。
+const trendWindow = computed(() => {
+  // 旧版只存净值总额，可用本地报表还原截止日的币种明细，不写回历史。
+  const history = props.excludedCurrencies.length ? recordEquity(props.history, props.report) : props.history;
+  return history.slice(-props.trendDays);
+});
 const trendHistory = computed(() => {
-  const history = props.history.slice(-props.trendDays);
+  const history = equitySeries(trendWindow.value, props.excludedCurrencies);
   if (!replaceNumbers.value) return history;
   // 曲线和悬浮读数使用同一组替代值，只保留已有日期。
   const values = [12345.67, 34567.89, 23456.78, 45678.90, 23456.78];
@@ -76,7 +82,7 @@ const fxProfit = computed(() => {
         <h2>{{ t('equity') }} <span>{{ currency }}</span></h2>
         <strong>{{ displayNumber(formatMoney(shownValue(equity, 12345.67)).replace(/([$¥])/, '$1\u202f')) }}</strong>
       </div>
-      <EquityTrend :history="trendHistory" />
+      <EquityTrend :history="trendHistory" :incomplete="trendHistory.length < trendWindow.length" />
       <dl>
         <div>
           <dt :title="t('dailyProfitNote')">{{ t('dailyProfit') }}</dt>

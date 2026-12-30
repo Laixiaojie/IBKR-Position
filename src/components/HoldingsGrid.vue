@@ -5,12 +5,13 @@ import AllocationLevel from "./AllocationLevel.vue";
 import { t } from "../i18n.js";
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { formatNumber, formatPercent, numeric, signed } from "../format.js";
-import { Activity, ChartPie, Grip, Ruler } from "../icons.js";
+import { Activity, ChartPie, Grip, Ruler, ToggleLeft, ToggleRight } from "../icons.js";
+import { cashBreakdown } from "../cashBalances.js";
 import { usePrivacy } from "../usePrivacy.js";
 import { formatNativeMoney, useCurrency } from "../useCurrency.js";
 
 const { numbersHidden, displayNumber, shownValue } = usePrivacy();
-const { formatMoney } = useCurrency();
+const { currency, formatMoney } = useCurrency();
 
 const gaugeKey = 'totalview.allocationStyle';
 const gauges = [
@@ -35,8 +36,13 @@ function cycleGauge() {
 
 const props = defineProps({
   holdings: { type: Array, default: () => [] },
-  cashBalances: { type: Array, default: () => [] }
+  cashBalances: { type: Array, default: () => [] },
+  quotes: { type: Object, default: () => ({}) },
+  excludedCurrencies: { type: Array, default: () => [] }
 });
+defineEmits(['toggle-cash']);
+const hkdPair = computed(() => currency.value === 'CNY' ? 'HKD/CNY' : 'USD/HKD');
+const hkdQuote = computed(() => props.quotes[hkdPair.value]);
 // 常见币种固定配色，其他币种按代码取色，避免余额顺序变化时卡片变色。
 const cashHues = { HKD: 201, EUR: 245, CNY: 355, JPY: 329, GBP: 278, CAD: 15, AUD: 166, SGD: 136, CHF: 184 };
 function cashHue(symbol) {
@@ -57,25 +63,11 @@ const positions = computed(() => {
     };
   }).sort((a, b) => b.value - a.value);
   const securities = items.reduce((sum, item) => sum + (item.value ?? 0), 0);
-  const balances = new Map();
-  const summary = numeric(props.cashBalances.find(row => row.currencyPrimary === 'BASE_SUMMARY')?.netCashBalanceSLB);
-  for (const row of props.cashBalances) {
-    const symbol = row.currencyPrimary?.trim().toUpperCase();
-    const value = numeric(row.netCashBalanceSLB);
-    if (!/^[A-Z]{3}$/.test(symbol) || value === null || (symbol !== 'USD' && value === 0)) continue;
-    const rate = symbol === 'USD' ? 1 : numeric(row.fxRateToBase);
-    balances.set(symbol, {
-      symbol, value, isCash: true, tone: symbol === 'USD' ? 'cash-position' : 'cash-position foreign-cash',
-      hue: symbol === 'USD' ? null : cashHue(symbol),
-      baseValue: rate > 0 ? value * rate : null
-    });
-  }
-  const cash = [...balances.values()].sort((a, b) => Number(b.symbol === 'USD') - Number(a.symbol === 'USD'));
-  // 汇总行只计入分母。仅一笔外币缺少汇率时，可由汇总扣除已知金额得到其折算值。
-  const known = cash.reduce((sum, item) => sum + (item.baseValue ?? 0), 0);
-  const missing = cash.filter(item => item.baseValue === null);
-  if (summary !== null && missing.length === 1) missing[0].baseValue = summary - known;
-  const cashTotal = summary ?? (missing.length ? null : known);
+  const { balances, total: cashTotal } = cashBreakdown(props.cashBalances);
+  const cash = balances.map(item => ({
+    ...item, isCash: true, tone: item.symbol === 'USD' ? 'cash-position' : 'cash-position foreign-cash',
+    hue: item.symbol === 'USD' ? null : cashHue(item.symbol)
+  })).sort((a, b) => Number(b.symbol === 'USD') - Number(a.symbol === 'USD'));
   const total = cashTotal === null ? null : securities + cashTotal;
   return [...items, ...cash].map(item => {
     const amount = item.isCash ? item.baseValue : item.value;
@@ -91,6 +83,7 @@ const cards = computed(() => {
     const weight = shownValue(holding.weight, [.345, .234, .123][index % 3]);
     return {
       ...holding,
+      excluded: holding.isCash && props.excludedCurrencies.includes(holding.symbol),
       quantity: shownValue(holding.quantity, 123),
       value: shownValue(holding.value, 1234.56),
       profit: shownValue(holding.profit, 123.45),
@@ -166,7 +159,7 @@ function animate(time) {
     element.scrollLeft = offset;
   } else if (element && looping.value && !touching.value && !hovering.value && visible &&
       !motion.matches && !document.hidden && !document.querySelector('dialog[open]') &&
-      !element.matches(":focus-visible")) {
+      !element.matches(":focus-visible, :has(:focus-visible)")) {
     offset = loopOffset(offset + elapsed * 0.018);
     element.scrollLeft = offset;
   }
@@ -339,11 +332,22 @@ function trackScroll() {
         <div class="holding-value" v-if="holding.isCash">{{ displayNumber(holding.symbol === 'USD' ? formatMoney(holding.value) : formatNativeMoney(holding.value, holding.symbol)) }}</div>
         <div class="holding-value" v-else>{{ displayNumber(signed(holding.profit, formatMoney)) }}</div>
         <div v-if="!holding.isCash" class="holding-change" :aria-label="t('pnlPercent')">{{ displayNumber(signed(holding.returnRate, formatPercent)) }}</div>
+        <div v-else-if="holding.symbol === 'HKD' && hkdQuote" class="cash-rate"
+          :title="hkdQuote.date ? `Frankfurter · ${displayNumber(hkdQuote.date)}` : 'Frankfurter'">
+          {{ hkdPair }} {{ displayNumber(formatNumber(shownValue(hkdQuote.rate, currency === 'CNY' ? .89123 : 7.8912), 6)) }}
+        </div>
       </div>
       <div v-if="!holding.isCash" class="holding-prices">
         <span>{{ t('costPrice') }} {{ displayNumber(formatMoney(holding.costBasisPrice)) }}</span>
         <span>{{ t('closePrice') }} {{ displayNumber(formatMoney(holding.markPrice)) }}</span>
       </div>
+      <button v-else type="button" class="icon-button cash-toggle" role="switch"
+        :aria-checked="!holding.excluded" :tabindex="index >= positions.length ? -1 : undefined"
+        :aria-label="`${holding.symbol} · ${t('includeCash')}`"
+        :title="`${holding.symbol} · ${t(holding.excluded ? 'includeCash' : 'excludeCash')}`"
+        @pointerdown.stop @click="$emit('toggle-cash', holding.symbol)">
+        <ToggleLeft v-if="holding.excluded" aria-hidden="true" /><ToggleRight v-else aria-hidden="true" />
+      </button>
       <svg v-if="holding.gaugeFill !== null" class="allocation-gauge" viewBox="0 0 48 173" preserveAspectRatio="none" role="img"
         :aria-label="`${t('allocation')} ${holding.allocation}`">
         <component :is="gauge.component" :weight="holding.gaugeFill" :label="holding.allocation" />
@@ -401,6 +405,10 @@ function trackScroll() {
 .up { --change: var(--gain); }
 .down { --change: var(--loss); }
 .cash-position { --change: var(--gold-ink); --paper: var(--gold-surface); color: var(--change); }
+.cash-toggle { align-self: flex-start; margin: auto 0 -10px -10px; color: inherit; }
+.cash-toggle .lucide { width: 26px; height: 26px; }
+.cash-toggle[aria-checked="false"] { opacity: .65; }
+.cash-toggle:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .foreign-cash {
   --tint: hsl(var(--cash-hue) 72% 51%);
   --paper: color-mix(in srgb, var(--tint) 10%, var(--panel));
@@ -421,5 +429,6 @@ function trackScroll() {
 .holding-totals { display: grid; gap: 3px; }
 .holding-value { font: 600 22px/1.2 var(--data-font); }
 .holding-change { font: 600 14px/1.2 var(--data-font); color: var(--change); }
+.cash-rate { font: 500 12px/1.4 var(--data-font); opacity: .8; }
 .holding-prices { font-family: var(--data-font); margin-top: auto; min-height: 33px; align-content: end; }
 </style>

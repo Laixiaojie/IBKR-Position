@@ -1,6 +1,6 @@
 # Totalview
 
-IBKR 持仓面板使用 Vue 单文件组件和 Vite。Cloudflare Worker 只负责转发 IBKR 和 USD/CNY 汇率请求，浏览器负责报表解析与历史保存。
+IBKR 持仓面板使用 Vue 单文件组件和 Vite。前端通过 Cloudflare Worker 查询 IBKR 报表，直接向 Frankfurter 查询汇率，在浏览器中解析报表并保存历史。
 
 ## Cloudflare 转发
 
@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-打开 Vite 输出的本地地址。开发和正式页面都使用 Cloudflare Worker 转发请求。默认允许本机 `localhost` / `127.0.0.1` 的 5173 和 4173 端口。
+打开 Vite 输出的本地地址。开发和正式页面都使用 Cloudflare Worker 转发 IBKR 请求。默认允许本机 `localhost` / `127.0.0.1` 的 5173 和 4173 端口。
 
 ## 使用构建后的页面
 
@@ -35,7 +35,13 @@ npm run dev
 
 顶部太阳 / 月亮按钮切换深浅模式，默认浅色；选择保存在 `totalview.theme`，重新打开页面仍会保留。深色主题覆盖总资产、持仓、USD 金卡、交易记录与账户弹框。
 
-资产卡片顶部眼睛旁的 `$ / ¥` 图标按钮（图标表示当前币种，点击来回切换）控制金额展示币种。切换币种直接使用页面已有汇率，不发起网络请求。成功查询报表后，通过 Worker 的 `/fx-rates/latest` 更新汇率；页面不显示汇率日期；该汇率不表示逐笔实时外汇报价。净资产、未实现盈亏金额、USD 现金、交易价格、佣金和成交款统一乘以该汇率；切回 USD 显示原始金额，不修改报表数据。股数、持仓占比和收益率不变，汇率盈亏先按人民币计算；选择 USD 时除以当前 USD/CNY 汇率，选择 CNY 时显示原值，单位同步切换。汇率获取失败时不切换到 CNY，并显示错误。当前功能基于持仓与交易金额均为 USD 的项目约定，不适用于未经币种归一化的多币种原始报表。
+### 汇率和显示币种
+
+手动查询或刷新时，浏览器并行向 Frankfurter 请求 USD/CNY、USD/HKD、HKD/CNY，分别缓存报价和日期。调用 `src/exchangeRates.js` 的 `await fetchExchangeRate('HKD', 'CNY')` 即可查询 1 港币对应的人民币金额，返回 `{ rate, date }` 或 `null`。请求只传 `base` 和 `symbols` 两个币种参数，不带 IBKR 凭据。报价为参考汇率，不是实时成交价。
+
+资产卡片的 `$ / ¥` 按钮切换显示币种，不请求网络。切到 CNY 时，净资产、未实现盈亏、USD 现金、交易价格、佣金和成交款统一乘以 USD/CNY；切回 USD 显示原始金额，不修改报表数据。股数、持仓占比和收益率不变。汇率盈亏先按人民币计算，选择 USD 时除以 USD/CNY。USD/CNY 获取失败时保留美元显示并提示。持仓与交易金额仍约定为美元。
+
+HKD 现金卡保留港币原额，在美元模式显示 USD/HKD，在人民币模式直接显示 HKD/CNY。对应报价不可用时不显示该参考价。折算美元时优先使用报表的 `FXRateToBase`，其次使用可由 `BASE_SUMMARY` 唯一反推的金额；仍缺少折算值时，仅在 USD/HKD 报价日期与报表截止日相同时使用 `港币余额 ÷ USD/HKD`，不套用到其他日期。
 
 ## rawStatement 格式与表头含义
 
@@ -56,6 +62,7 @@ CurrencyPrimary|NetCashBalanceSLB|NetCashBalanceSLBSecurities|NetCashBalanceSLBC
 | 原始表头 | JSON 字段 | 含义 |
 | --- | --- | --- |
 | `CurrencyPrimary` | `currencyPrimary` | 币种或汇总标识，例如 `USD`、`HKD`；`BASE_SUMMARY` 表示按账户基础货币折算的汇总行。 |
+| `FXRateToBase` | `fxRateToBase` | 可选，报表当日从该币种换算到基础货币的乘数。 |
 | `NetCashBalanceSLB` | `netCashBalanceSLB` | 该行币种对应的净现金余额，使用 IBKR 此字段的报表口径，不等于可用购买力。 |
 | `NetCashBalanceSLBSecurities` | `netCashBalanceSLBSecurities` | 上述净现金余额中，证券账户分部的金额。 |
 | `NetCashBalanceSLBCommodities` | `netCashBalanceSLBCommodities` | 上述净现金余额中，商品账户分部的金额。 |
@@ -144,6 +151,10 @@ Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity|IBCommission|Proceeds|Wei
 Token 弹框可选择“开始日期—结束日期”，两个日期随凭据保存在本地，保存不触发查询。开始日期不能晚于结束日期，结束日期仅限周一至周五且早于本地今天，默认取今天之前最近的工作日；日历中周六、周日置灰不可选，前后端查询也会校验。单次区间包含首尾日期最多 365 天。旧配置仅保存截止日期时，开始日期默认补为上个月同日（月底不足取月末）；保存后两个日期固定，不随当天自动变化。下次手动刷新时，前端通过 Worker 将所选区间传给 `SendRequest` 的 `fd`、`td`。报表成功后顶部显示结束日期。
 
 ### 净值历史
+
+现金卡左下角的开关控制该币种是否计入净资产、净值走势和相关盈亏，不改变卡片余额或持仓占比。可同时排除多个币种，再次点击对应现金卡的开关即可恢复该币种。选择按 Query ID 保存在本机，切换时不请求网络。
+
+历史记录保留原始净值、证券市值和各币种当日的美元折算额。排除币种时，只扣除当日明确记录的该币种余额。只有净值总额或没有该币种记录的日期保留原净值，不因缺少明细额外补查。当前报表可提供截止日的币种明细。若已记录该币种但缺少必要汇率，无法准确计算的日期不绘制。
 
 每次成功获取报表后，以返回的 `toDate` 记录当日净值（持仓市值之和 + 基准币现金汇总，不重复累加各币种现金）。同一日期再次查询会覆盖旧值；按日期排序，最多保留最新 60 个有记录的日期。一次查询只记录截止日净值，不会从查询区间补出每天的历史值，失败的查询不写入记录。
 

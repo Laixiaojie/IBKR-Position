@@ -87,6 +87,8 @@ function mount({ reducedMotion = false } = {}) {
   const app = renderer.createApp({ render: () => h(Holdings, state) });
   const numbersHidden = ref(false);
   const replaceNumbers = ref(false);
+  const currency = ref('USD');
+  app.provide('displayCurrency', currency);
   app.provide('replaceNumbers', replaceNumbers);
   app.provide('numbersHidden', numbersHidden);
   const container = new Element('main');
@@ -113,7 +115,7 @@ function mount({ reducedMotion = false } = {}) {
   }
   step(); // Apply initial measurement before any gesture.
   return {
-    track, metrics, state, frames, step, numbersHidden, replaceNumbers,
+    track, metrics, state, frames, step, numbersHidden, replaceNumbers, currency,
     down(x = 100) { track.props.onPointerdown(pointer(x)); track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchDown(x = 100) { track.props.onTouchstartPassive({ type: 'touchstart', touches: [touch(x)] }); },
     touchMove,
@@ -218,6 +220,70 @@ GBP||`).cashBalances;
     ui.numbersHidden.value = true;
     await nextTick();
     assert.equal(amount(cards[4]), '****');
+  } finally { ui.cleanup(); }
+});
+
+test('港币卡按显示币种切换直接报价，原币金额不变，缺少报价时不显示推算值', async () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    ui.state.holdings = [];
+    ui.state.cashBalances = [{ currencyPrimary: 'HKD', netCashBalanceSLB: 780 }];
+    ui.state.quotes = {
+      'USD/CNY': { rate: 7.2, date: '2026-12-29' },
+      'USD/HKD': { rate: 7.8, date: '2026-12-28' },
+      'HKD/CNY': { rate: .85134, date: '2026-12-29' }
+    };
+    await nextTick();
+    const totals = ui.track.firstElementChild.children[1];
+    const price = () => totals.children.find(node => node.props.class === 'cash-rate');
+    assert.equal(price().text, 'USD/HKD 7.8');
+    assert.equal(price().props.title, 'Frankfurter · 2026-12-28');
+    ui.currency.value = 'CNY';
+    await nextTick();
+    assert.equal(price().text, 'HKD/CNY 0.85134');
+    assert.equal(price().props.title, 'Frankfurter · 2026-12-29');
+    assert.equal(totals.children[1].text, '$780.00');
+    ui.replaceNumbers.value = true;
+    await nextTick();
+    assert.equal(price().text, 'HKD/CNY 0.89123');
+    ui.numbersHidden.value = true;
+    await nextTick();
+    assert.equal(price().text, 'HKD/CNY ****');
+    assert.equal(price().props.title, 'Frankfurter · ****');
+    ui.state.quotes['HKD/CNY'] = null;
+    await nextTick();
+    assert.equal(price(), undefined);
+  } finally { ui.cleanup(); }
+});
+
+test('现金开关只出现在币种卡，轮播副本同步且不重置滚动位置或持仓占比', async () => {
+  const ui = mount({ reducedMotion: true });
+  try {
+    ui.state.cashBalances = parseStatement(`CurrencyPrimary|NetCashBalanceSLB|FXRateToBase
+USD|50|1
+HKD|400|0.125`).cashBalances;
+    ui.state.onToggleCash = symbol => { ui.state.excludedCurrencies = [symbol]; };
+    await nextTick(); ui.step();
+    ui.mouseDown(); ui.mouseMove(70); ui.step(); ui.mouseUp();
+    const switches = ui.track.children.flatMap(card => card.children.filter(node => node.props.role === 'switch'));
+    assert.equal(switches.length, 4);
+    const [usd, hkd, , copy] = switches;
+    assert.equal(hkd.props['aria-checked'], true);
+    assert.equal(copy.props.tabindex, -1);
+    let stopped = false;
+    hkd.props.onPointerdown({ stopPropagation() { stopped = true; } });
+    assert.equal(stopped, true);
+    copy.props.onClick();
+    await nextTick(); ui.step();
+    assert.deepEqual(ui.state.excludedCurrencies, ['HKD']);
+    assert.equal(usd.props['aria-checked'], true);
+    assert.equal(hkd.props['aria-checked'], false);
+    assert.equal(copy.props['aria-checked'], false);
+    assert.equal(ui.track.scroll, 30);
+    assert.equal(hkd.parent.children.find(el => el.tag === 'svg').props['aria-label'], '持仓占比 12.5%');
+    ui.state.excludedCurrencies = [];
+    await nextTick();
+    assert.equal(hkd.props['aria-checked'], true);
   } finally { ui.cleanup(); }
 });
 

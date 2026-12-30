@@ -6,7 +6,7 @@ import TradeRecords from "./components/TradeRecords.vue";
 import FlexSettings from "./components/FlexSettings.vue";
 import { fetchFrontendStatement } from "./flexClient.js";
 import { refreshHistory } from "./refreshHistory.js";
-import { proxyOrigin } from "./proxyConfig.js";
+import { fetchExchangeRates, withHkdFallback } from "./exchangeRates.js";
 import { mergeEquityHistory, normalizeTrendDays, readEquityHistory, recordEquity, reportDay, saveEquityHistory } from "./equityHistory.js";
 import { readReportCache, saveReportCache } from "./reportCache.js";
 import { language, t, toggleLanguage } from "./i18n.js";
@@ -15,6 +15,7 @@ import { ArrowRight, CircleAlert, FileChartColumn, Globe, LoaderCircle, Moon, Su
 
 const storageKey = "totalview.flexCredentials";
 const trendDaysKey = "totalview.trendDays";
+const exclusionsKey = queryId => `totalview.excludedCash.v1.${encodeURIComponent(queryId)}`;
 const numbersHidden = ref(false);
 provide("numbersHidden", numbersHidden);
 const replaceNumbers = ref(false);
@@ -49,7 +50,10 @@ const error = ref("");
 const accountLogo = ref(null);
 const report = ref(null);
 const equityHistory = ref([]);
-const fxRate = ref(null);
+const excludedCurrencies = ref([]);
+const quotes = ref({});
+const fxRate = computed(() => quotes.value['USD/CNY']?.rate ?? null);
+const displayReport = computed(() => withHkdFallback(report.value, quotes.value));
 const displayCurrency = ref("USD");
 const rateBusy = ref(false);
 provide("displayCurrency", displayCurrency);
@@ -59,31 +63,24 @@ function restoreReport(queryId) {
   replaceNumbers.value = false;
   const cache = readReportCache(queryId);
   report.value = cache?.report ?? null;
-  fxRate.value = cache?.fxRate ?? null;
+  quotes.value = cache?.quotes ?? {};
   equityHistory.value = readEquityHistory(queryId);
+  excludedCurrencies.value = [];
+  try {
+    const codes = JSON.parse(localStorage.getItem(exclusionsKey(queryId)));
+    if (Array.isArray(codes)) {
+      excludedCurrencies.value = [...new Set(codes.filter(code => typeof code === 'string' && /^[A-Z]{3}$/.test(code)))];
+    }
+  } catch {}
   displayCurrency.value = "USD";
 }
 restoreReport(saved.value.queryId);
 
-async function loadExchangeRate() {
-  rateBusy.value = true;
-  try {
-    const response = await fetch(`${proxyOrigin}/fx-rates/latest`, {
-      credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", signal: AbortSignal.timeout(30000)
-    });
-    if (!response.ok) throw new Error("Exchange rate unavailable");
-    const data = await response.json();
-    const rate = Number(data.rates?.CNY);
-    if (!Number.isFinite(rate) || rate <= 0) throw new Error("Invalid exchange rate");
-    fxRate.value = rate;
-    return data.date || "";
-  } catch {
-    fxRate.value = null;
-    displayCurrency.value = "USD";
-    return "";
-  } finally {
-    rateBusy.value = false;
-  }
+function toggleCash(symbol) {
+  const codes = excludedCurrencies.value;
+  excludedCurrencies.value = codes.includes(symbol) ? codes.filter(code => code !== symbol) : [...codes, symbol];
+  try { localStorage.setItem(exclusionsKey(saved.value.queryId), JSON.stringify(excludedCurrencies.value)); }
+  catch { error.value = t('saveFailed'); }
 }
 
 function toggleCurrency() {
@@ -136,7 +133,7 @@ async function sync() {
     const warnings = new Set();
     equityHistory.value = mergeEquityHistory([...equityHistory.value, ...readEquityHistory(queryId)]);
     function savePoint(data) {
-      equityHistory.value = recordEquity([...readEquityHistory(queryId), ...equityHistory.value], data);
+      equityHistory.value = recordEquity([...readEquityHistory(queryId), ...equityHistory.value], withHkdFallback(data, quotes.value));
       try { saveEquityHistory(queryId, equityHistory.value); }
       catch { warnings.add(t("historySaveFailed")); }
     }
@@ -146,8 +143,8 @@ async function sync() {
       saved.value = next;
       try { localStorage.setItem(storageKey, JSON.stringify(next)); }
       catch { warnings.add(t("saveFailed")); }
-      try { saveReportCache(queryId, data, fxRate.value); }
-      catch { /* 获取汇率后会再次保存，届时仍失败才提示用户。 */ }
+      try { saveReportCache(queryId, data, quotes.value); }
+      catch { warnings.add(t("reportSaveFailed")); }
     }
     const refreshing = Boolean(report.value);
     const hasPoint = day => equityHistory.value.some(item => item.date === day);
@@ -155,10 +152,20 @@ async function sync() {
     // 设置中指定了尚未记录的新截止日时，先查该区间，补查历史时也保留这份报表。
     const custom = credentials.toDate && !hasPoint(credentials.toDate)
       && credentials.toDate !== reportDay(report.value?.toDate);
-    if (!refreshing || custom) {
-      const data = await fetchFrontendStatement(credentials);
-      savePoint(data);
-      showReport(data);
+    rateBusy.value = true;
+    const [initialReport, rates] = await Promise.all([
+      !refreshing || custom ? fetchFrontendStatement(credentials) : null,
+      fetchExchangeRates()
+    ]);
+    quotes.value = rates;
+    rateBusy.value = false;
+    if (!fxRate.value) {
+      displayCurrency.value = 'USD';
+      warnings.add(t('rateFailed'));
+    }
+    if (initialReport) {
+      savePoint(initialReport);
+      showReport(initialReport);
     }
     if (refreshing) {
       const failures = await refreshHistory(credentials, equityHistory.value, data => {
@@ -167,14 +174,15 @@ async function sync() {
       }, { refreshedDay: custom ? reportDay(report.value.toDate) : undefined });
       for (const { day, error } of failures) warnings.add(`${day}: ${t(error.code || 'syncFailed')}`);
     }
-    const fxDate = await loadExchangeRate();
-    if (!fxRate.value) warnings.add(t("rateFailed"));
-    try { saveReportCache(queryId, report.value, fxRate.value, fxDate); }
-    catch { warnings.add(t("reportSaveFailed")); }
+    if (refreshing && !initialReport) {
+      try { saveReportCache(queryId, report.value, rates); }
+      catch { warnings.add(t('reportSaveFailed')); }
+    }
     error.value = [...warnings].join(" · ");
   } catch (cause) {
     error.value = `${cause.stage ? t(cause.stage) : t("syncFailed")}：${cause.code ? t(cause.code) : cause.message}`;
   } finally {
+    rateBusy.value = false;
     busy.value = false;
   }
 }
@@ -209,9 +217,12 @@ async function sync() {
     </header>
     <div v-if="report" class="dashboard page-width">
       <p v-if="error && !loginOpen" class="message" role="alert"><CircleAlert aria-hidden="true" />{{ error }}</p>
-      <PortfolioSummary :report="report" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
+      <PortfolioSummary :report="displayReport" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
+        :excluded-currencies="excludedCurrencies"
         :trend-days="trendDays" :rate-busy="rateBusy" :busy="busy" @currency-toggle="toggleCurrency" @refresh="sync" />
-      <HoldingsGrid :holdings="report.holdings" :cash-balances="report.cashBalances" />
+      <HoldingsGrid :holdings="report.holdings" :cash-balances="displayReport.cashBalances"
+        :quotes="quotes"
+        :excluded-currencies="excludedCurrencies" @toggle-cash="toggleCash" />
       <TradeRecords :trades="report.trades" :report-date="report.toDate" />
     </div>
     <section v-else class="report-empty" :aria-label="t('noReport')">

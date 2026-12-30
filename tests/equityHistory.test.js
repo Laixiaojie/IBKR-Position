@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { equityChange, mergeEquityHistory, readEquityHistory, recordEquity, saveEquityHistory, reportDay, portfolioEquity } from "../src/equityHistory.js";
+import { equityChange, equitySeries, mergeEquityHistory, readEquityHistory, recordEquity, saveEquityHistory, reportDay, portfolioEquity } from "../src/equityHistory.js";
 
 test("uses report end date, overwrites same day, sorts and retains 60 distinct dates", () => {
   let history = [];
@@ -20,6 +20,79 @@ test("cash base summary is counted once regardless of row order", () => {
     { currencyPrimary: 'USD', netCashBalanceSLB: 80 },
     { currencyPrimary: 'BASE_SUMMARY', netCashBalanceSLB: 100 }
   ] }), 300);
+});
+
+test('cash exclusions use each day’s converted balances, including negatives, without changing stored equity', () => {
+  const first = { toDate: '20261201', holdings: [{ positionValue: 300 }], cashBalances: [
+    { currencyPrimary: 'HKD', netCashBalanceSLB: 200, fxRateToBase: .12 },
+    { currencyPrimary: 'USD', netCashBalanceSLB: 50 },
+    { currencyPrimary: 'BASE_SUMMARY', netCashBalanceSLB: 74 }
+  ] };
+  const next = { toDate: '20261202', holdings: [{ positionValue: 310 }], cashBalances: [
+    { currencyPrimary: ' hkd ', netCashBalanceSLB: 400, fxRateToBase: .125 },
+    { currencyPrimary: 'USD', netCashBalanceSLB: 60 },
+    { currencyPrimary: 'EUR', netCashBalanceSLB: -8 },
+    { currencyPrimary: 'BASE_SUMMARY', netCashBalanceSLB: 100 }
+  ] };
+  const history = recordEquity(recordEquity([], first), next);
+  const stored = JSON.stringify(history);
+  const loaded = readEquityHistory('test', { getItem: () => stored });
+  assert.equal(portfolioEquity(next, ['HKD']), 360);
+  assert.equal(portfolioEquity(next, ['EUR']), 420);
+  assert.deepEqual(equitySeries(loaded, ['HKD']), [
+    { date: '2026-12-01', value: 350 }, { date: '2026-12-02', value: 360 }
+  ]);
+  assert.deepEqual(equityChange(loaded, next, ['HKD']), { amount: 10, previousDate: '2026-12-01' });
+  assert.deepEqual(equitySeries(loaded, ['USD', 'HKD', 'EUR']).map(item => item.value), [300, 310]);
+  assert.deepEqual(equitySeries(loaded, []).map(item => item.value), [374, 410]);
+  assert.equal(JSON.stringify(loaded), stored);
+});
+
+test('excluding cash keeps legacy totals and summary-only dates until the currency is explicitly reported', () => {
+  const history = recordEquity([{ date: '2026-12-01', value: 500 }], {
+    toDate: '20261202', cashBalances: [{ currencyPrimary: 'BASE_SUMMARY', netCashBalanceSLB: 150 }]
+  });
+  const report = { toDate: '20261202', holdings: [{ positionValue: 100 }], cashBalances: [
+    { currencyPrimary: 'USD', netCashBalanceSLB: 30 }, { currencyPrimary: 'HKD', netCashBalanceSLB: 160, fxRateToBase: .125 }
+  ] };
+  assert.deepEqual(equitySeries(history, ['HKD']), [
+    { date: '2026-12-01', value: 500 }, { date: '2026-12-02', value: 150 }
+  ]);
+  assert.deepEqual(equityChange(history, report, ['HKD']), { amount: -370, previousDate: '2026-12-01' });
+  const withDetails = recordEquity(history, report);
+  assert.deepEqual(equitySeries(withDetails, ['HKD']), [
+    { date: '2026-12-01', value: 500 }, { date: '2026-12-02', value: 130 }
+  ]);
+  assert.deepEqual(equitySeries(withDetails, ['EUR']), equitySeries(withDetails));
+  assert.deepEqual(equitySeries(withDetails).map(item => item.value), [500, 150]);
+});
+
+test('unknown foreign rates do not turn native amounts into dollars or prevent excluding all unpriced cash', () => {
+  const report = { toDate: '20261201', holdings: [{ positionValue: 100 }], cashBalances: [
+    { currencyPrimary: 'BASE_SUMMARY', netCashBalanceSLB: 120 },
+    { currencyPrimary: 'USD', netCashBalanceSLB: 60 },
+    { currencyPrimary: 'HKD', netCashBalanceSLB: 400 },
+    { currencyPrimary: 'EUR', netCashBalanceSLB: 9 }
+  ] };
+  assert.equal(portfolioEquity(report, ['USD']), 160);
+  assert.equal(portfolioEquity(report, ['HKD']), null);
+  assert.equal(portfolioEquity(report, ['HKD', 'EUR']), 160);
+  const history = recordEquity([], report);
+  assert.deepEqual(equitySeries(history, ['EUR']), []);
+  assert.equal(equitySeries(history, ['HKD', 'EUR'])[0].value, 160);
+});
+
+test('when both summary and FX are missing, excluding the unpriced cash restores the same net value in the chart', () => {
+  const report = { toDate: '20261228', holdings: [{ positionValue: 100 }], cashBalances: [
+    { currencyPrimary: 'USD', netCashBalanceSLB: 30 },
+    { currencyPrimary: 'HKD', netCashBalanceSLB: 500 }
+  ] };
+  const stored = JSON.stringify(recordEquity([], report));
+  const history = readEquityHistory('test', { getItem: () => stored });
+  assert.equal(portfolioEquity(report), null);
+  assert.deepEqual(equitySeries(history), []);
+  assert.equal(portfolioEquity(report, ['HKD']), 130);
+  assert.deepEqual(equitySeries(history, ['HKD']), [{ date: '2026-12-28', value: 130 }]);
 });
 
 test("invalid dates and non-finite stored values are discarded; zero and negative values survive", () => {

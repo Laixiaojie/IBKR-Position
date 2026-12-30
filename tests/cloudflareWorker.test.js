@@ -112,7 +112,9 @@ test('frontend sends both requests, retries pending, parses locally and persists
   const data = new Map();
   const storage = { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) };
   saveEquityHistory('77', recordEquity([], report), storage);
-  assert.deepEqual(readEquityHistory('77', storage), [{ date: '2026-12-08', value: 150 }]);
+  assert.deepEqual(readEquityHistory('77', storage), [
+    { date: '2026-12-08', value: 150, securities: 100, cashByCurrency: null }
+  ]);
   assert.ok([...data.values()].every(value => !value.includes('123456')));
 });
 

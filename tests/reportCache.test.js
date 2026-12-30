@@ -13,28 +13,35 @@ function memory() {
   const data = new Map();
   return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
 }
+const quotes = {
+  "USD/CNY": { rate: 7.15, date: "2026-12-09" },
+  "USD/HKD": { rate: 7.8, date: "2026-12-08" },
+  "HKD/CNY": { rate: .85134, date: "2026-12-09" }
+};
 
 test("a new session restores report, display date, FX and existing equity history without credentials", () => {
   const storage = memory();
   saveEquityHistory("77", recordEquity([], report), storage);
-  saveReportCache("77", { ...report, token: "not-for-cache", rawStatement: "duplicated raw text" }, 7.15, "2026-12-09", storage);
+  saveReportCache("77", { ...report, token: "not-for-cache", rawStatement: "duplicated raw text" },
+    { ...quotes, token: "not-for-cache" }, storage);
   const cached = readReportCache("77", storage);
   assert.deepEqual(cached.report, report);
   assert.equal(portfolioEquity(cached.report), 150);
-  assert.equal(cached.fxRate, 7.15);
-  assert.equal(cached.fxDate, "2026-12-09");
-  assert.deepEqual(readEquityHistory("77", storage), [{ date: "2026-12-09", value: 150 }]);
+  assert.deepEqual(cached.quotes, quotes);
+  assert.deepEqual(readEquityHistory("77", storage), [
+    { date: "2026-12-09", value: 150, securities: 120, cashByCurrency: { USD: 30 } }
+  ]);
   assert.equal(JSON.stringify(cached).includes("not-for-cache"), false);
   assert.equal(cached.report.rawStatement, undefined);
 });
 
 test("latest successful query replaces the cache, including a deliberately older report date", () => {
   const storage = memory();
-  saveReportCache("77", report, 7.15, "", storage);
+  saveReportCache("77", report, quotes, storage);
   const older = { ...report, toDate: "20261208", holdings: [] };
-  saveReportCache("77", older, null, "", storage);
+  saveReportCache("77", older, {}, storage);
   assert.deepEqual(readReportCache("77", storage).report, older);
-  assert.equal(readReportCache("77", storage).fxRate, null);
+  assert.equal(readReportCache("77", storage).quotes['USD/CNY'], null);
   assert.equal(readReportCache("other", storage), null);
   assert.equal(readReportCache("", storage), null);
 });
@@ -46,18 +53,18 @@ test("missing, corrupt and unavailable storage fall back safely; invalid reports
   }
   assert.equal(readReportCache("77", { getItem: () => { throw new Error("blocked"); } }), null);
   const storage = memory();
-  saveReportCache("77", report, 7.15, "", storage);
-  assert.throws(() => saveReportCache("77", { ...report, toDate: "20260230" }, null, "", storage));
+  saveReportCache("77", report, quotes, storage);
+  assert.throws(() => saveReportCache("77", { ...report, toDate: "20260230" }, {}, storage));
   assert.deepEqual(readReportCache("77", storage).report, report);
-  assert.throws(() => saveReportCache("77", report, null, "", { setItem: () => { throw new Error("quota"); } }), /quota/);
+  assert.throws(() => saveReportCache("77", report, {}, { setItem: () => { throw new Error("quota"); } }), /quota/);
 });
 
 test("unavailable FX remains null and empty real portfolios remain cacheable", () => {
   const storage = memory();
   const empty = { ...report, holdings: [], cashBalances: [], trades: [] };
   for (const rate of [null, 0, -1, "7.2", Infinity]) {
-    saveReportCache("77", empty, rate, "", storage);
-    assert.equal(readReportCache("77", storage).fxRate, null);
+    saveReportCache("77", empty, { "USD/CNY": { rate }, "USD/HKD": { rate }, "HKD/CNY": { rate } }, storage);
+    assert.deepEqual(readReportCache("77", storage).quotes, { "USD/CNY": null, "USD/HKD": null, "HKD/CNY": null });
     assert.deepEqual(readReportCache("77", storage).report, empty);
   }
 });

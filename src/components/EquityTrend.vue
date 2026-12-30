@@ -4,7 +4,7 @@ import { t } from "../i18n.js";
 import { useCurrency } from "../useCurrency.js";
 import { usePrivacy } from "../usePrivacy.js";
 
-const props = defineProps({ history: { type: Array, default: () => [] } });
+const props = defineProps({ history: { type: Array, default: () => [] }, incomplete: Boolean });
 const { formatMoney } = useCurrency();
 const { numbersHidden, displayNumber } = usePrivacy();
 const selected = ref(null);
@@ -45,6 +45,7 @@ function step(direction) {
     <div class="trend-caption">
       <h3>{{ t('equityTrend') }}</h3>
       <span v-if="active">{{ displayNumber(active.date.slice(5).replace('-', '.')) }} · {{ displayNumber(formatMoney(active.value)) }}</span>
+      <span v-else-if="incomplete && history.length">{{ t('missingCashDays') }}</span>
       <span v-else-if="history.length === 1">{{ t('trendFirstPoint') }}</span>
     </div>
     <div v-if="points.length" class="trend-plot" tabindex="0" role="group" :aria-label="t('trendNavigation')"
@@ -64,7 +65,7 @@ function step(direction) {
       <span class="trend-dot" :style="{ left: `${marker.x / 360 * 100}%`, top: `${marker.y / 110 * 100}%` }"></span>
       <span class="trend-sr" aria-live="polite">{{ active && !numbersHidden ? `${active.date}: ${formatMoney(active.value)}` : '' }}</span>
     </div>
-    <div v-else class="trend-empty">{{ t('trendEmpty') }}</div>
+    <div v-else class="trend-empty">{{ t(incomplete ? 'missingCashDetails' : 'trendEmpty') }}</div>
     <div v-if="history.length" class="trend-dates" :class="{ single: history.length === 1 }" aria-hidden="true">
       <span>{{ displayNumber(history[0].date.slice(5).replace('-', '.')) }}</span>
       <span v-if="history.length > 1">{{ displayNumber(history.at(-1).date.slice(5).replace('-', '.')) }}</span>

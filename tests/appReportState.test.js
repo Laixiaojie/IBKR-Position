@@ -61,7 +61,7 @@ test('saved credentials without a report retain a manual query entry point', asy
 test('valid real cache restores the portfolio, including a zero-position report', async () => {
   const cache = storage();
   cache.setItem('totalview.flexCredentials', credentials);
-  saveReportCache('test-query', realReport, null, '', cache);
+  saveReportCache('test-query', realReport, {}, cache);
   const html = await render(cache);
   for (const component of ['PortfolioSummary', 'HoldingsGrid', 'TradeRecords']) assert.ok(html.includes(component));
   assert.ok(!html.includes('暂无报表数据'));
@@ -70,7 +70,7 @@ test('valid real cache restores the portfolio, including a zero-position report'
 test('another query cache and corrupt cache cannot populate the current portfolio', async () => {
   const cache = storage();
   cache.setItem('totalview.flexCredentials', credentials);
-  saveReportCache('other-query', realReport, 7.1, '', cache);
+  saveReportCache('other-query', realReport, { 'USD/CNY': { rate: 7.1 } }, cache);
   noReport(await render(cache));
   cache.setItem('totalview.latestReport.v1.test-query', '{');
   noReport(await render(cache));

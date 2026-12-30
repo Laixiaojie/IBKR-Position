@@ -16,7 +16,7 @@ Worker 只转发请求，不使用数据库、KV 或定时任务，也无需配�
 | --- | --- | --- |
 | `/ibkr-flex/SendRequest` | POST | JSON 正文含 `t`、`q`、`v: "3"`、`fd`、`td`，原样返回 IBKR 生成报表响应 |
 | `/ibkr-flex/GetStatement` | POST | JSON 正文含 `t`、`q`（ReferenceCode）、`v: "3"`，原样返回报表或生成中响应 |
-| `/fx-rates/latest` | GET | 固定转发 Frankfurter USD/CNY 汇率 |
+| `/fx-rates/latest` | GET | 兼容旧版前端的固定 USD/CNY 接口；当前前端直接请求 Frankfurter |
 | `/health` | GET | 返回 `ok`，不请求 IBKR |
 
 `SendRequest → ReferenceCode → GetStatement`、生成中重试及文本解析均在浏览器执行。代理目标固定，不接受自定义上游地址，不跟随上游重定向，不接受凭据查询字符串。
