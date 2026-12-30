@@ -85,14 +85,18 @@ const looping = ref(positions.value.length > 2);
 const cards = computed(() => {
   const items = positions.value.map((holding, index) => {
     const weight = shownValue(holding.weight, [.345, .234, .123][index % 3]);
-    const nativeCash = holding.isCash && holding.symbol !== 'USD';
-    const amount = holding.isCash ? shownValue(holding.value, 1234.56) : shownValue(holding.profit, 123.45);
+    const foreignCash = holding.isCash && holding.symbol !== 'USD';
+    // 港币直接按 HKD/CNY 换算，缺少报价时保留原币。外币余额不再走美元换算。
+    const hkdRate = foreignCash && holding.symbol === 'HKD' && currency.value === 'CNY' ? hkdQuote.value?.rate : null;
+    const amount = holding.isCash
+      ? shownValue(hkdRate ? holding.value * hkdRate : holding.value, 1234.56)
+      : shownValue(holding.profit, 123.45);
     return {
       ...holding,
       excluded: holding.isCash && props.excludedCurrencies.includes(holding.symbol),
       quantity: shownValue(holding.quantity, 123),
-      amount: nativeCash ? amount : displayAmount(amount),
-      amountCurrency: nativeCash ? holding.symbol : currency.value,
+      amount: foreignCash ? amount : displayAmount(amount),
+      amountCurrency: foreignCash && !hkdRate ? holding.symbol : currency.value,
       returnRate: shownValue(holding.returnRate, .123),
       costBasisPrice: displayAmount(shownValue(holding.costBasisPrice, 123.45)),
       markPrice: displayAmount(shownValue(holding.markPrice, 234.56)),

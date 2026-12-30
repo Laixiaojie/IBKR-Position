@@ -231,7 +231,7 @@ GBP||`).cashBalances;
   } finally { ui.cleanup(); }
 });
 
-test('港币卡按显示币种切换直接报价，原币金额不变，缺少报价时不显示推算值', async () => {
+test('港币卡用 HKD/CNY 直兑人民币，切回美元或缺少直兑报价时显示原币余额', async () => {
   const ui = mount({ reducedMotion: true });
   try {
     ui.state.holdings = [];
@@ -244,23 +244,35 @@ test('港币卡按显示币种切换直接报价，原币金额不变，缺少�
     await nextTick();
     const totals = ui.track.firstElementChild.children[1];
     const price = () => totals.children.find(node => node.props.class === 'cash-rate');
+    const balance = () => totals.children[1].textContent;
+    assert.equal(balance(), '$780.00');
     assert.equal(price().text, 'USD/HKD 7.8');
     assert.equal(price().props.title, 'Frankfurter · 2026-12-28');
     ui.currency.value = 'CNY';
     await nextTick();
     assert.equal(price().text, 'HKD/CNY 0.85134');
     assert.equal(price().props.title, 'Frankfurter · 2026-12-29');
-    assert.equal(totals.children[1].textContent, '$780.00');
+    assert.equal(balance(), '¥664.05');
+    assert.equal(ui.state.cashBalances[0].netCashBalanceSLB, 780);
+    ui.currency.value = 'USD';
+    await nextTick();
+    assert.equal(balance(), '$780.00');
+    ui.currency.value = 'CNY';
     ui.replaceNumbers.value = true;
     await nextTick();
+    assert.equal(balance(), '¥1,234.56');
     assert.equal(price().text, 'HKD/CNY 0.89123');
     ui.numbersHidden.value = true;
     await nextTick();
+    assert.equal(balance(), '****');
     assert.equal(price().text, 'HKD/CNY ****');
     assert.equal(price().props.title, 'Frankfurter · ****');
+    ui.numbersHidden.value = false;
+    ui.replaceNumbers.value = false;
     ui.state.quotes['HKD/CNY'] = null;
     await nextTick();
     assert.equal(price(), undefined);
+    assert.equal(balance(), '$780.00');
   } finally { ui.cleanup(); }
 });
 
@@ -277,6 +289,9 @@ test('卡片金额和轮播副本同步换汇，隐私模式同时遮住盈亏�
     ui.currency.value = 'CNY';
     await nextTick();
     assert.deepEqual(amounts(), ['+¥35.00', '¥280.00', '$80.00', '+¥35.00', '¥280.00', '$80.00']);
+    ui.state.quotes = { 'HKD/CNY': { rate: .92 } };
+    await nextTick();
+    assert.deepEqual(amounts(), ['+¥35.00', '¥280.00', '¥73.60', '+¥35.00', '¥280.00', '¥73.60']);
     assert.deepEqual(prices(), ['¥66.50', '¥70.00']);
     ui.replaceNumbers.value = true;
     await nextTick();
