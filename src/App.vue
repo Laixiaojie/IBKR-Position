@@ -51,6 +51,7 @@ const themeTitle = computed(() => t(theme.value === "dark" ? "lightMode" : "dark
 const busy = ref(false);
 const error = ref("");
 const accountLogo = ref(null);
+const topbar = ref(null);
 const report = ref(null);
 const equityHistory = ref([]);
 const excludedCurrencies = ref([]);
@@ -209,7 +210,7 @@ async function sync() {
   <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials" :cost-rate="costFxRate" :error="error"
     :trend-days="trendDays" @submit="saveSettings" @close="closeAccount" />
   <main :class="{ landscape: !report }" :aria-label="t('overview')">
-    <header class="topbar">
+    <header ref="topbar" class="topbar">
       <div class="topbar-inner page-width">
         <div class="title wordmark">
           <button ref="accountLogo" type="button" class="account-logo" :disabled="busy" aria-haspopup="dialog"
@@ -233,7 +234,7 @@ async function sync() {
     </header>
     <div v-if="report" class="dashboard page-width">
       <p v-if="error && !loginOpen" class="message" role="alert"><CircleAlert aria-hidden="true" />{{ error }}</p>
-      <PortfolioSummary :key="saved.queryId" :report="displayReport" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
+      <PortfolioSummary :key="saved.queryId" :topbar="topbar" :report="displayReport" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
         :excluded-currencies="excludedCurrencies"
         :trend-days="trendDays" :rate-busy="rateBusy" :busy="busy" @currency-toggle="toggleCurrency" @refresh="sync" />
       <HoldingsGrid :key="`holdings:${saved.queryId}`" :holdings="report.holdings" :cash-balances="displayReport.cashBalances"
@@ -254,8 +255,8 @@ async function sync() {
 </template>
 
 <style scoped>
-main { min-height: 100dvh; }
-.page-width { width: min(1100px, 100% - 64px); margin-inline: auto; }
+main { min-height: 100dvh; --page-gutter: max(32px, (100% - 1100px) / 2); }
+.page-width { margin-inline: var(--page-gutter); }
 .topbar {
   position: sticky;
   top: 0;
@@ -289,7 +290,7 @@ main { min-height: 100dvh; }
 .report-icon { width: 38px; height: 38px; color: var(--accent); stroke-width: 1.5; }
 .report-empty .primary { margin-top: 6px; }
 @media (max-width: 700px) {
-  .page-width { width: calc(100% - 32px); }
+  main { --page-gutter: 16px; }
   .dashboard { padding-bottom: 30px; }
   .topbar-inner { padding-block: 10px; }
   .title { font-size: 19px; gap: 8px; }

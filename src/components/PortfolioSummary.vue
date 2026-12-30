@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { Button as PressButton } from "@animate-ui/vue/primitives/buttons/button";
 import EquityTrend from "./EquityTrend.vue";
 import RollingAmount from "./RollingAmount.vue";
@@ -11,6 +11,7 @@ import { useCurrency } from "../useCurrency.js";
 import { usePrivacy } from "../usePrivacy.js";
 
 const props = defineProps({
+  topbar: Object,
   report: { type: Object, required: true },
   history: { type: Array, default: () => [] },
   excludedCurrencies: { type: Array, default: () => [] },
@@ -27,6 +28,29 @@ const currencyTitle = computed(() => t(props.rateBusy ? "loadingRate" : currency
 const privacyTitle = computed(() => t(numbersHidden.value ? "show" : "hide"));
 const refreshTitle = computed(() => t(props.busy ? "syncing" : "refresh"));
 const reportDate = computed(() => reportDay(props.report.toDate).replaceAll("-", "."));
+const amountAnchor = ref(null);
+const pinned = ref(false);
+const topbarHeight = ref(0);
+
+// 只观察原金额的上沿。固定后保留原行高度，避免滚动位置和吸顶临界点发生变化。
+watch([() => props.topbar, amountAnchor], ([bar, anchor], _, cleanup) => {
+  if (!bar || !anchor) return;
+  let intersection;
+  const resize = new ResizeObserver(() => {
+    const height = bar.getBoundingClientRect().height;
+    topbarHeight.value = height;
+    intersection?.disconnect();
+    intersection = new IntersectionObserver(([entry]) => {
+      pinned.value = entry.boundingClientRect.top < height;
+    }, { rootMargin: `-${height}px 0px 0px`, threshold: 1 });
+    intersection.observe(anchor);
+  });
+  resize.observe(bar);
+  cleanup(() => {
+    resize.disconnect();
+    intersection?.disconnect();
+  });
+}, { flush: 'post' });
 // 所有金额都缺失时显示占位符；报表明确给出零余额时仍按真实数值计算。
 const hasValue = computed(() => props.report.holdings.some(row => numeric(row.positionValue) !== null)
   || props.report.cashBalances.some(row => numeric(row.netCashBalanceSLB) !== null));
@@ -80,9 +104,13 @@ const fxProfit = computed(() => {
       </div>
     </header>
     <div class="overview-body">
-      <div class="equity">
-        <h2>{{ t('equity') }} <span>{{ currency }}</span></h2>
-        <strong><RollingAmount :value="displayAmount(shownValue(equity, 12345.67))" :currency="currency" spaced /></strong>
+      <div class="equity" role="group" :aria-label="`${t('equity')} ${currency}`">
+        <div class="equity-slot">
+          <span ref="amountAnchor" class="amount-anchor" aria-hidden="true"></span>
+          <strong :class="{ pinned }" :style="pinned ? { top: `${topbarHeight}px` } : undefined">
+            <span class="equity-number"><RollingAmount :value="displayAmount(shownValue(equity, 12345.67))" :currency="currency" spaced /></span>
+          </strong>
+        </div>
       </div>
       <EquityTrend :history="trendHistory" :incomplete="trendHistory.length < trendWindow.length" />
       <dl>
@@ -122,9 +150,21 @@ header { justify-content: space-between; margin: 0 -12px 14px 0; }
   column-gap: 6%;
 }
 .equity { container-type: inline-size; align-self: center; }
-h2 { font-size: 15px; font-weight: 500; color: var(--overview-muted); }
-h2 span, dt span { margin-left: 4px; font-size: 12px; color: var(--accent); }
-strong { display: block; font: 600 46px/1.2 var(--data-font); margin-top: 6px; overflow-wrap: anywhere; }
+dt span { margin-left: 4px; font-size: 12px; color: var(--accent); }
+.equity-slot { position: relative; height: 1.2em; font: 600 46px/1.2 var(--data-font); }
+.amount-anchor { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; }
+strong { display: block; font: inherit; overflow-wrap: anywhere; }
+.pinned {
+  position: fixed;
+  inset-inline: 0;
+  z-index: 2;
+  container-type: inline-size;
+  text-align: left;
+  padding: 9px var(--page-gutter);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 24px;
+}
 dl { grid-column: 1 / -1; display: grid; grid-template-columns: 1.25fr .9fr 1.25fr; gap: 12px; background: var(--overview-bg); padding: 18px 20px; }
 dl > div:last-child { text-align: right; }
 dl > div:nth-child(2) { text-align: center; }
@@ -132,8 +172,8 @@ dl > div { min-width: 0; container-type: inline-size; }
 dt, dd:last-child { font-size: 13px; color: var(--overview-muted); }
 dd:nth-child(2) { font: 600 19px/1.25 var(--data-font); margin: 5px 0 4px; overflow-wrap: anywhere; }
 dd:last-child, dt span { font-size: 12px; }
-@container (max-width: 425px) { strong { font-size: 36px; } }
-@container (max-width: 310px) { strong { font-size: 30px; } }
+@container (max-width: 425px) { .equity-slot { font-size: 36px; } }
+@container (max-width: 310px) { .equity-slot { font-size: 30px; } }
 @media (min-width: 921px) and (max-height: 800px) {
   .overview { padding-top: 7px; }
   header { margin-bottom: 6px; }
