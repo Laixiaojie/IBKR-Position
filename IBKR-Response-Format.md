@@ -1,118 +1,89 @@
-# IBKR 返回文本格式说明
+# Flex 报表模板与字段映射
 
-本文描述当前支持的 Flex 报表结构，解析逻辑见 `src/flexClient.js`。示例中的账户数据均为虚构。字段集合、分隔符和日期格式需要与实际 Flex Query 模板配置对应。
+[返回首页](README.md) · [生成报表与轮询](IBKR-Flex-Generate-Report.md) · [净值与换汇](ARCHITECTURE.md#净值与换汇)
 
-## 1. 生成报表的响应
+将 Flex Query 配置成**输出表头、以竖线 `|` 分隔的文本**。Worker 转发 `GetStatement` 的响应正文，由浏览器的 [parseStatement()](src/flexClient.js) 识别每一段并生成三个数组。以下是本项目的解析约定，示例数据均为虚构。
 
-`SendRequest` 返回 XML。成功时，`Status` 为 `Success`，`ReferenceCode` 标识本次生成的报表。失败时，`Status` 为 `Fail`，`ErrorMessage` 提供失败原因。响应中的 `url` 按官方要求忽略。成功响应的关键字段示例如下。
+## 模板要选哪些列
 
-```xml
-<FlexStatementResponse>
-  <Status>Success</Status>
-  <ReferenceCode>123456789</ReferenceCode>
-</FlexStatementResponse>
-```
+| 数据段 | 识别该段必须同时出现的列 | 建议补充 |
+| --- | --- | --- |
+| 现金 `cashBalances` | `CurrencyPrimary`、`NetCashBalanceSLB` | `FXRateToBase` 以及各币种明细，便于折算和排除外币 |
+| 持仓 `holdings` | `Symbol`、`Quantity`、`PositionValue` | 估值价、单位成本、总成本、FIFO 未实现盈亏 |
+| 交易 `trades` | `Buy/Sell`、`Symbol`、`TradePrice` | 交易日期、时间、数量、佣金、款项和权重 |
 
-本项目通过正则表达式提取纯数字的 `ReferenceCode`，再将其作为 `GetStatement` 的 `q` 参数。当前代码通过是否取得该编号判断是否继续请求。[官方生成报表说明](https://www.interactivebrokers.com/docs/web-api/flex-web-service/using-flex-web-service/generate-the-report)
+必需列用来**识别表头**，不代表每行数据都完整。至少需要一个可识别的表头，缺少的段会得到空数组。若只导出交易，解析仍可成功，但看板无法据此还原资产。核算净值时，请同时导出现金和持仓，并确认本位币为美元、证券金额已按美元表示。
 
-## 2. 本项目支持的报表文本
-
-`GetStatement` 的响应体通过 `response.text` 读取。当前解析器支持以 `|` 分隔字段的多段文本，每段由一行表头及随后若干数据行组成。
-
-- 一行表示一条记录，字段顺序对应当前段的表头。
-- 表头用于识别现金余额、持仓和交易三个数据段。
-- 空行会被忽略，行及字段两端的空白会被去除。
-- 文本可使用 LF 或 CRLF 换行。
-- 金额、价格和数量按 Python `float()` 转换，建议使用 `1234.56`、`-2` 等数字文本。
-
-### 完整结构示例
+## 示例报表
 
 ```text
-CurrencyPrimary|NetCashBalanceSLB|NetCashBalanceSLBSecurities|NetCashBalanceSLBCommodities
-BASE_SUMMARY|1500|1500|0
-USD|1500|1500|0
+CurrencyPrimary|NetCashBalanceSLB|FXRateToBase
+BASE_SUMMARY|200|
+USD|100|1
+HKD|800|0.125
 
-Symbol|Quantity|MarkPrice|PositionValue|CostBasisPrice|CostBasisMoney|Weight
-AAPL|10|200|2000|180|1800|0.4
-MSFT|10|300|3000|280|2800|0.6
+Symbol|Quantity|MarkPrice|PositionValue|CostBasisPrice|CostBasisMoney|Weight|FifoPnlUnrealized
+AAPL|10|200|2000|180|1800|0.4|200
+MSFT|10|300|3000|280|2800|0.6|200
 
 Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity|IBCommission|Proceeds|Weight
 BUY|AAPL|2026-12-01;093015|2026-12-01|200|10|-1|-2000|0.4
-SELL|MSFT|2026-12-02;140530|2026-12-02|300|-2|-1|600|0.12
+SELL|MSFT|2026-12-01;140530|2026-12-01|300|-2|-1|600|0.12
 ```
 
-## 3. 现金余额字段
+应解析出 3 行现金、2 行持仓、2 笔交易。现金汇总 200 美元已经包含 100 美元和折合 100 美元的港币，不能重复相加。证券市值合计 5,000 美元，净值为 **5,200 美元**，排除 HKD 后为 **5,100 美元**。交易款项和佣金不会再加减一次。[查看盈亏与历史对照示例](ARCHITECTURE.md#用示例报表核算)。
 
-| 原始字段 | 后端 JSON 字段 | 内容 |
+## 字段映射
+
+### 现金余额
+
+| Flex 列名 | 浏览器字段 | 用途 |
 | --- | --- | --- |
-| `CurrencyPrimary` | `currencyPrimary` | 币种或汇总标识，例如 `USD`、`BASE_SUMMARY` |
-| `NetCashBalanceSLB` | `netCashBalanceSLB` | 净现金余额 |
-| `NetCashBalanceSLBSecurities` | `netCashBalanceSLBSecurities` | 证券部分的净现金余额 |
-| `NetCashBalanceSLBCommodities` | `netCashBalanceSLBCommodities` | 商品部分的净现金余额 |
+| `CurrencyPrimary` | `currencyPrimary` | 三位币种代码或本位币汇总标识 `BASE_SUMMARY` |
+| `NetCashBalanceSLB` | `netCashBalanceSLB` | 明细为原币余额，汇总为本位币余额 |
+| `FXRateToBase` | `fxRateToBase` | 原币换算为本位币的乘数，例如示例中的 `800 × 0.125` |
+| `NetCashBalanceSLBSecurities` | `netCashBalanceSLBSecurities` | 证券部分的净现金，保留但不单独累加 |
+| `NetCashBalanceSLBCommodities` | `netCashBalanceSLBCommodities` | 商品部分的净现金，保留但不单独累加 |
 
-前端现金卡片会过滤 `BASE_SUMMARY`，并仅展示余额绝对值至少为 `0.01` 的记录。目前资产总览将现金数组第一条记录的余额加到持仓总额中，所以本项目示例把汇总行放在首行。
+[cashBreakdown()](src/cashBalances.js) 按标识查找汇总行，位置不限。汇总行不生成卡片；USD 零余额仍显示，其他币种零余额不显示。相同币种只保留最后一条符合条件的明细，不会按账户求和。建议每个币种只输出一条合计，避免混用多账户或重复小计。
 
-## 4. 持仓字段
+### 持仓
 
-| 原始字段 | 后端 JSON 字段 | 内容 |
+| Flex 列名 | 浏览器字段 | 用途 |
 | --- | --- | --- |
-| `Symbol` | `symbol` | 标的代码 |
+| `Symbol` | `symbol` | 证券代码 |
 | `Quantity` | `quantity` | 持仓数量 |
-| `MarkPrice` | `markPrice` | 报表中的估值价格 |
-| `PositionValue` | `positionValue` | 持仓价值 |
+| `MarkPrice` | `markPrice` | 估值价，对应卡片的收盘价 |
+| `PositionValue` | `positionValue` | 证券市值，参与净值、排序和占比计算 |
 | `CostBasisPrice` | `costBasisPrice` | 单位成本 |
-| `CostBasisMoney` | `costBasisMoney` | 持仓总成本 |
-| `Weight` | `weight` | 持仓权重 |
+| `CostBasisMoney` | `costBasisMoney` | 总成本，用于计算收益率和估算盈亏 |
+| `FifoPnlUnrealized` | `fifoPnlUnrealized` | FIFO 未实现盈亏，优先使用，零也有效 |
+| `Weight` | `weight` | 证券市值合计非零时，按单项市值除以证券总市值重算有效行 |
 
-只要数值型 `PositionValue` 的合计不为零，后端就会用每条持仓价值除以合计，重新计算数值型持仓的 `weight`。例如 `0.4` 在前端显示为 `40.0%`。
+卡片的占比分母还包含现金。例如 AAPL 的解析权重为 `2000 / 5000 = 40%`，卡片占比为 `2000 / 5200 ≈ 38.5%`。排除港币不改变卡片占比。
 
-## 5. 交易字段
+### 交易
 
-当前兼容以下两种表头。
-
-```text
-Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity
-Buy/Sell|Symbol|DateTime|TradeDate|TradePrice|Quantity|IBCommission|Proceeds|Weight
-```
-
-| 原始字段 | 后端 JSON 字段 | 内容 |
+| Flex 列名 | 浏览器字段 | 用途 |
 | --- | --- | --- |
 | `Buy/Sell` | `side` | 买卖方向，例如 `BUY`、`SELL` |
-| `Symbol` | `symbol` | 标的代码 |
-| `DateTime` | `dateTime` | 交易日期时间字符串 |
-| `TradeDate` | `tradeDate` | 交易日期字符串 |
+| `Symbol` | `symbol` | 证券代码 |
+| `DateTime` | `dateTime` | 日期和时间，建议使用 `YYYY-MM-DD;HHmmss` |
+| `TradeDate` | `tradeDate` | 交易日期，建议使用 `YYYY-MM-DD` 或 `YYYYMMDD` |
 | `TradePrice` | `tradePrice` | 成交价格 |
-| `Quantity` | `quantity` | 成交数量，保留报表中的符号 |
-| `IBCommission` | `ibCommission` | 佣金，保留报表中的符号 |
-| `Proceeds` | `proceeds` | 成交款项，保留报表中的符号 |
-| `Weight` | `weight` | 报表提供的权重，交易段保持原值 |
+| `Quantity` | `quantity` | 成交数量，保留正负号 |
+| `IBCommission` | `ibCommission` | 佣金，保留正负号 |
+| `Proceeds` | `proceeds` | 成交款项，保留正负号 |
+| `Weight` | `weight` | 使用报表比例，不重算；`0.12` 显示为 `12.0%` |
 
-后端原样保留日期时间字符串。当前前端通过分号取出 `DateTime` 的时间部分，把六位 `HHmmss` 显示成 `HH:mm:ss`。例如 `2026-12-01;093015` 显示为 `09:30:15`。六字段表头缺少的佣金、款项和权重会在 JSON 中成为 `null`。
+[交易表](src/components/TradeRecords.vue) 按 `TradeDate` 和 `DateTime` 组成的字符串降序排列。时间取分号后的部分，例如 `2026-12-01;093015` 显示为 `09:30:15`。建议全表使用同一种日期格式。
 
-## 6. 前端收到的 JSON
+## 解析边界
 
-本项目 `/api/flex-statement` 会将文本解析后返回如下结构，其中 `rawStatement` 是完整原始报表字符串。
+- 支持文件开头的 BOM、LF 或 CRLF 换行、空行和字段两端的空白。**列名区分大小写**，列和段都可以换序。额外列会被忽略，重复表头后的行追加到对应数组。
+- 每行按 `|` 直接拆分，不处理引号包裹或转义。空字段也要保留分隔符，例如示例中 `BASE_SUMMARY` 行末尾的竖线。
+- 缺失文本为空字符串。数字用 JavaScript `Number()` 转换，空值、非数字和非有限值为 `null`，零不会变成空值。不要给数字加千分位、货币符号或百分号。
+- 未识别到任何表头、首个表头前有非空内容、数据行列数和当前表头不一致，都会抛出 `directFormat`。新表头被识别前，列数相同的未知行可能被当作上一段的数据，因此不要输出额外标题、页脚或无关段落。
+- 解析器不核对账户、单位或各列之间的财务关系。缺失的 `PositionValue` 在求和时按零处理；导入后请对照报表检查现金汇总、持仓市值与截止日。
 
-```json
-{
-  "referenceCode": "123456789",
-  "fromDate": "20261101",
-  "toDate": "20261201",
-  "cashBalances": [],
-  "holdings": [],
-  "trades": [],
-  "rawStatement": "完整的原始报表文本"
-}
-```
-
-三个数组的元素字段见上表。`fromDate` 和 `toDate` 来自后端请求所使用的日期范围，`referenceCode` 来自生成报表的响应。
-
-## 7. 当前解析器的边界
-
-- 段落表头按完整字符串匹配，字段名大小写、顺序和分隔符需要与上述表头一致。表头内额外空格也会影响段落识别。
-- 解析器直接按 `|` 拆分，未实现引号包裹或分隔符转义。
-- 多余列会被忽略，缺少列不会触发校验错误。缺失数值通常变为 `null`，空字符串和无法转换的文本会保持原值。
-- 新表头出现前的行都归入当前段。未知段落、重复表头或多个账户的数据段可能被错误归类。
-- 当前仅解析上述管道分隔文本。XML 报表、逗号分隔文本或 IBKR 的错误响应需要额外处理。当前实现可能将未识别的内容解析为空数组。
-
-这些边界描述的是项目当前实现。接入实际报表时，应以收到的文本和 Flex Query 配置核对字段结构。
+IBKR 字段参考：[现金与抵押品](https://www.ibkrguides.com/reportingreference/reportguide/cash-and-collateral-report.htm) · [已实现与未实现盈亏](https://www.ibkrguides.com/reportingreference/reportguide/realized_unrealizedperformancesummary_default.htm) · [交易](https://www.ibkrguides.com/reportingreference/reportguide/tradesfq.htm)。
