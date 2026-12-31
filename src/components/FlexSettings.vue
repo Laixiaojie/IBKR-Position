@@ -7,7 +7,7 @@ import { themeMode } from "../theme.js";
 import { flexDateRange } from "../flexClient.js";
 import { HISTORY_LIMIT, MIN_TREND_DAYS, reportDay } from "../equityHistory.js";
 import { overviewPalettes } from "../overviewPalette.js";
-import { ArrowRight, ArrowRightLeft, ChevronDown, ChevronLeft, Eye, EyeOff, FileChartColumn, Globe, Hash,
+import { ArrowRight, ArrowRightLeft, ChevronDown, Eye, EyeOff, FileChartColumn, Globe, Hash,
   Info, KeyRound, LockKeyhole, SlidersHorizontal, UserRound, X } from "../icons.js";
 import DateRangePicker from "./DateRangePicker.vue";
 import SettingsSelect from "./SettingsSelect.vue";
@@ -87,9 +87,6 @@ onMounted(() => dialog.value.showModal());
       <p class="access-note">{{ t('accountNote') }}</p>
     </template>
     <header v-else class="drawer-header">
-      <button type="button" class="icon-button back-button" :aria-label="t('goBack')" @click="emit('close')">
-        <ChevronLeft aria-hidden="true" />
-      </button>
       <h1 id="access-title" tabindex="-1" autofocus>{{ t('settings') }}</h1>
       <button type="button" class="icon-button close-button" :aria-label="t('close')" :title="t('close')" @click="emit('close')">
         <X aria-hidden="true" />
@@ -249,7 +246,7 @@ dialog {
 }
 @keyframes reveal { from { opacity: 0; transform: translateY(5px) scale(.99); } }
 .access-page.settings-leave-active { animation: reveal .15s ease-in reverse; pointer-events: none; }
-dialog.settings-leave-active::backdrop { animation: shade .16s ease-in reverse; }
+.access-page.settings-leave-active::backdrop { animation: shade .15s ease-in reverse; }
 @keyframes shade { from { opacity: 0; } }
 .access-brand {
   display: flex;
@@ -278,7 +275,11 @@ h1 { font-size: 22px; line-height: 1.35; font-weight: 650; outline: none; }
 }
 .settings-drawer::backdrop { background: #10161952; animation: shade .2s ease-out; }
 @keyframes slide-in { from { transform: translateX(100%); } }
-.settings-drawer.settings-leave-active { animation: slide-in .18s ease-in reverse; pointer-events: none; }
+/* 独立的退出动画避免复用已结束的入场时间线，保持终帧直到 Vue 移除弹层。 */
+@keyframes slide-out { to { transform: translateX(100%); } }
+@keyframes shade-out { to { opacity: 0; } }
+.settings-drawer.settings-leave-active { animation: slide-out .22s ease-in forwards; pointer-events: none; }
+.settings-drawer.settings-leave-active::backdrop { animation: shade-out .22s ease-in forwards; }
 /* 标题和操作栏留在滚动区外，展开日历时不会把保存按钮推到屏幕下方。 */
 .settings-drawer[open], .settings-drawer form {
   display: grid;
@@ -293,7 +294,6 @@ h1 { font-size: 22px; line-height: 1.35; font-weight: 650; outline: none; }
   padding: calc(12px + env(safe-area-inset-top)) var(--gutter) 12px;
   border-bottom: 1px solid var(--line);
 }
-.back-button { display: none; }
 .settings-drawer .settings-body { padding-inline: var(--gutter); overflow-y: auto; overscroll-behavior: contain; }
 .settings-drawer footer {
   padding: 16px var(--gutter) calc(16px + env(safe-area-inset-bottom));
@@ -404,11 +404,8 @@ footer .message { margin: 0 0 10px; }
 .primary:disabled { opacity: .45; }
 @media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
   .settings-drawer { width: 100%; --gutter: 20px; }
-  .drawer-header { justify-content: flex-start; padding-block: calc(6px + env(safe-area-inset-top)) 6px; }
+  .drawer-header { padding-block: calc(6px + env(safe-area-inset-top)) 6px; }
   .drawer-header h1 { font-size: 19px; }
-  .drawer-header .close-button { display: none; }
-  .back-button { display: inline-flex; margin-left: -12px; color: var(--text); }
-  .back-button .lucide { width: 23px; height: 23px; }
   .settings-drawer footer { padding-block: 12px calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 540px) {

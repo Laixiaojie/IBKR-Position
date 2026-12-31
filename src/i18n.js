@@ -51,7 +51,7 @@ const messages = {
   reportSettings: ["报表设置", "Report settings"], displayPreferences: ["显示偏好", "Display preferences"],
   appearance: ["外观模式", "Appearance"], interfaceLanguage: ["界面语言", "Language"],
   system: ["跟随系统", "System"], light: ["浅色", "Light"], dark: ["深色", "Dark"],
-  goBack: ["返回", "Back"], saveSettings: ["保存设置", "Save settings"],
+  saveSettings: ["保存设置", "Save settings"],
   asOf: ["截至", "As of"], equity: ["净资产", "Net equity"],
   noReport: ["暂无报表数据", "No report data yet"], loadReport: ["查询报表", "Load report"],
   show: ["显示数字", "Show numbers"], hide: ["隐藏数字", "Hide numbers"],
