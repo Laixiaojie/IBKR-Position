@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, provide, ref } from "vue";
+import { computed, provide, ref } from "vue";
 import PortfolioSummary from "./components/PortfolioSummary.vue";
 import HoldingsGrid from "./components/HoldingsGrid.vue";
 import TradeRecords from "./components/TradeRecords.vue";
@@ -10,9 +10,9 @@ import { fetchExchangeRates, withHkdFallback } from "./exchangeRates.js";
 import { mergeEquityHistory, normalizeTrendDays, readEquityHistory, recordEquity, reportDay, saveEquityHistory } from "./equityHistory.js";
 import { readReportCache, saveReportCache } from "./reportCache.js";
 import { normalizeOverviewPalette } from "./overviewPalette.js";
-import { language, t, toggleLanguage } from "./i18n.js";
-import { theme, toggleTheme } from "./theme.js";
-import { ArrowRight, CircleAlert, FileChartColumn, Globe, LoaderCircle, Moon, Sun } from "./icons.js";
+import { language, setLanguage, t, toggleLanguage } from "./i18n.js";
+import { setTheme, theme, toggleTheme } from "./theme.js";
+import { ArrowRight, CircleAlert, FileChartColumn, Globe, LoaderCircle, Moon, Settings, Sun } from "./icons.js";
 
 const storageKey = "totalview.flexCredentials";
 const trendDaysKey = "totalview.trendDays";
@@ -50,11 +50,12 @@ const costFxRate = ref(initial.costRate);
 const trendDays = ref(normalizeTrendDays(initial.trendDays));
 const overviewPalette = ref(normalizeOverviewPalette(initial.overviewPalette));
 const hasCredentials = computed(() => Boolean(saved.value.token && saved.value.queryId));
-const loginOpen = ref(!hasCredentials.value);
+const settingsView = ref(hasCredentials.value ? null : 'connect');
 const themeTitle = computed(() => t(theme.value === "dark" ? "lightMode" : "darkMode"));
 const busy = ref(false);
 const error = ref("");
-const accountLogo = ref(null);
+const settingsButton = ref(null);
+const loadButton = ref(null);
 const topbar = ref(null);
 const report = ref(null);
 const equityHistory = ref([]);
@@ -106,34 +107,43 @@ function toggleCurrency() {
   else error.value = t("rateFailed");
 }
 
-// 首次配置和编辑共用弹窗，打开时清除上次查询留下的错误提示。
-function openAccount() {
-  loginOpen.value = true;
+// 首次连接只填写凭据，齿轮始终进入完整设置。关闭后将焦点还给对应入口。
+let fromGear = false;
+function openSettings(view) {
+  fromGear = view === 'settings';
+  settingsView.value = view;
   error.value = "";
 }
 
-// 等弹窗从页面移除后，再把键盘焦点还给账户按钮。
-async function closeAccount() {
-  loginOpen.value = false;
+function closeSettings() {
+  settingsView.value = null;
   error.value = "";
-  await nextTick();
-  accountLogo.value?.focus();
+}
+
+function restoreFocus() {
+  const target = fromGear ? settingsButton.value : loadButton.value ?? settingsButton.value;
+  target?.focus({ preventScroll: true });
 }
 
 // 保存设置本身不发起查询。只有模板 ID 改变时才重新加载对应的本地报表。
-async function saveSettings(credentials, costRate, days, palette) {
+function saveSettings(credentials, preferences) {
   try {
     const queryChanged = saved.value.queryId !== credentials.queryId;
     localStorage.setItem(storageKey, JSON.stringify(credentials));
-    localStorage.setItem("costFxRate", costRate);
-    localStorage.setItem(trendDaysKey, days);
-    localStorage.setItem(overviewPaletteKey, palette);
+    if (preferences) {
+      const { costRate, days, palette, appearance, locale } = preferences;
+      localStorage.setItem("costFxRate", costRate);
+      localStorage.setItem(trendDaysKey, days);
+      localStorage.setItem(overviewPaletteKey, palette);
+      costFxRate.value = costRate;
+      trendDays.value = days;
+      overviewPalette.value = palette;
+      setTheme(appearance);
+      setLanguage(locale);
+    }
     saved.value = credentials;
-    costFxRate.value = costRate;
-    trendDays.value = days;
-    overviewPalette.value = palette;
     if (queryChanged) restoreReport(credentials.queryId);
-    await closeAccount();
+    closeSettings();
   } catch {
     error.value = t("saveFailed");
   }
@@ -142,7 +152,7 @@ async function saveSettings(credentials, costRate, days, palette) {
 // 手动同步：无报表时查询设置中的区间，已有报表时刷新并补查近期历史。
 async function sync() {
   if (busy.value) return;
-  if (!hasCredentials.value) return openAccount();
+  if (!hasCredentials.value) return openSettings('connect');
   const credentials = saved.value;
   const { queryId } = credentials;
   busy.value = true;
@@ -213,16 +223,15 @@ async function sync() {
 </script>
 
 <template>
-  <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials" :cost-rate="costFxRate" :error="error"
-    :trend-days="trendDays" :overview-palette="overviewPalette" @submit="saveSettings" @close="closeAccount" />
+  <Transition name="settings" @after-leave="restoreFocus">
+    <FlexSettings v-if="settingsView" :saved="saved" :setup-only="settingsView === 'connect'" :cost-rate="costFxRate" :error="error"
+      :trend-days="trendDays" :overview-palette="overviewPalette" @submit="saveSettings" @close="closeSettings" />
+  </Transition>
   <main :class="{ landscape: !report }" :aria-label="t('overview')">
     <header ref="topbar" class="topbar">
       <div class="topbar-inner page-width">
         <div class="title wordmark">
-          <button ref="accountLogo" type="button" class="account-logo" :disabled="busy" aria-haspopup="dialog"
-            :aria-label="t('account')" :title="t('account')" @click="openAccount">
-            <img src="/journal.svg?v=6" alt="" width="42" height="42">
-          </button>
+          <img src="/journal.svg?v=6" alt="" width="42" height="42">
           <div>
             <h1>{{ t('title') }}</h1>
             <p>{{ t('subtitle') }}</p>
@@ -235,11 +244,15 @@ async function sync() {
           <button type="button" class="icon-button language-button" :aria-label="language === 'zh' ? 'Switch to English' : '切换为中文'" @click="toggleLanguage">
             <Globe aria-hidden="true" />{{ language === 'zh' ? 'EN' : '中' }}
           </button>
+          <button ref="settingsButton" type="button" class="icon-button" :disabled="busy" aria-haspopup="dialog"
+            :aria-label="t('settings')" :title="t('settings')" @click="openSettings('settings')">
+            <Settings aria-hidden="true" />
+          </button>
         </div>
       </div>
     </header>
     <div v-if="report" class="dashboard page-width">
-      <p v-if="error && !loginOpen" class="message" role="alert"><CircleAlert aria-hidden="true" />{{ error }}</p>
+      <p v-if="error && !settingsView" class="message" role="alert"><CircleAlert aria-hidden="true" />{{ error }}</p>
       <PortfolioSummary :key="saved.queryId" :topbar="topbar" :report="displayReport" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
         :excluded-currencies="excludedCurrencies" :overview-palette="overviewPalette"
         :trend-days="trendDays" :rate-busy="rateBusy" :busy="busy" @currency-toggle="toggleCurrency" @refresh="sync" />
@@ -251,8 +264,8 @@ async function sync() {
     <section v-else class="report-empty" :aria-label="t('noReport')">
       <FileChartColumn class="report-icon" aria-hidden="true" />
       <h2>{{ t('noReport') }}</h2>
-      <p v-if="error && !loginOpen" class="message" role="alert">{{ error }}</p>
-      <button type="button" class="primary" :disabled="busy" :aria-busy="busy" @click="sync">
+      <p v-if="error && !settingsView" class="message" role="alert">{{ error }}</p>
+      <button ref="loadButton" type="button" class="primary" :disabled="busy" :aria-busy="busy" @click="sync">
         {{ busy ? t('syncing') : t(hasCredentials ? 'loadReport' : 'loginTitle') }}
         <LoaderCircle v-if="busy" class="spinning" aria-hidden="true" /><ArrowRight v-else aria-hidden="true" />
       </button>
@@ -273,8 +286,8 @@ main { min-height: 100dvh; --page-gutter: max(32px, (100% - 1100px) / 2); }
 }
 .topbar-inner, .header-actions { display: flex; align-items: center; }
 .topbar-inner { justify-content: space-between; padding-block: 15px; }
-.account-logo { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 11px; }
-.account-logo:enabled:hover { box-shadow: 0 0 0 2px var(--accent); }
+.title img { flex-shrink: 0; }
+.header-actions { flex-shrink: 0; }
 .title h1 { font: inherit; }
 .title p { font: 12px/1.5 var(--body-font); margin-top: 2px; color: var(--muted); }
 .language-button { padding-inline: 10px; }
@@ -300,12 +313,18 @@ main { min-height: 100dvh; --page-gutter: max(32px, (100% - 1100px) / 2); }
   .dashboard { padding-bottom: 30px; }
   .topbar-inner { padding-block: 10px; }
   .title { font-size: 19px; gap: 8px; }
-  .account-logo img { width: 36px; height: 36px; }
+  .title img { width: 36px; height: 36px; }
   .title p { font-size: 11px; }
   .language-button { padding: 0; }
   .language-button .lucide { display: none; }
 }
 @media (max-width: 374px) {
+  .title { font-size: 17px; gap: 5px; }
   .title p { font-size: 10px; }
+}
+@media (max-width: 344px) {
+  .title { font-size: 16px; }
+  .title img { width: 30px; height: 30px; }
+  .title p { display: none; }
 }
 </style>

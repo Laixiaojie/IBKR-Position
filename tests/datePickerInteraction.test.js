@@ -8,6 +8,8 @@ import { createRenderer, h, markRaw, nextTick, reactive } from 'vue';
 const file = new URL('../src/components/DateRangePicker.vue', import.meta.url);
 const { descriptor } = parse(readFileSync(file, 'utf8'));
 const compiled = compileScript(descriptor, { id: 'date-picker-test', inlineTemplate: true }).content
+  // 内存渲染器没有浏览器布局，保留下拉框的 props 和事件边界，验证日历自身的行为。
+  .replace(/import SettingsSelect from ['"]\.\/SettingsSelect\.vue['"];/, `const SettingsSelect = 'settings-select';`)
   .replace(/from (['"])vue\1/g, `from '${import.meta.resolve('vue')}'`)
   .replace(/from (['"])\.\.\/([^'"]+)\1/g, (_, quote, path) => `from '${new URL(`../src/${path}`, import.meta.url).href}'`);
 const initialDocument = globalThis.document;
@@ -104,19 +106,44 @@ test('touch selection survives focus returning to dialog/body and updates both d
   } finally { ui.cleanup(); }
 });
 
-test('native month selection stays open across incidental focus changes', async () => {
+test('month selection respects bounds and keeps the calendar open across incidental focus changes', async () => {
   const ui = mount();
   try {
     await ui.click(ui.find('#report-end-date'));
     const panel = ui.find('#report-date-calendar');
-    const select = descendants(panel).find(node => node.tag === 'select');
+    const select = descendants(panel).find(node => node.tag === 'settings-select');
+    assert.equal(select.props['model-value'], '2026-12');
+    assert.deepEqual(select.props.options.filter(item => !item.disabled).map(item => item.value), ['2026-11', '2026-12']);
+    ui.doc.send('pointerdown', select);
     ui.doc.send('focusin', ui.doc.body);
     await nextTick();
-    select.props.onChange({ target: { value: '2026-11' } });
+    select.props['onUpdate:modelValue']('2026-11');
     await nextTick();
     assert.ok(ui.find('#report-date-calendar'));
+    assert.equal(ui.state.to, '2026-12-09', 'browsing a month should not commit a date');
+    assert.equal(select.props['model-value'], '2026-11');
     await ui.click(ui.find('[data-date="2026-11-20"]'));
     assert.equal(ui.state.to, '2026-11-20');
+  } finally { ui.cleanup(); }
+});
+
+test('range markers follow the current dates, including disabled weekends and a single-day range', async () => {
+  const ui = mount();
+  try {
+    ui.state.to = '2026-11-16';
+    await nextTick();
+    await ui.click(ui.find('#report-end-date'));
+    const day = date => ui.find(`[data-date="2026-11-${date}"]`).props;
+    assert.match(day('09').class, /range-start/);
+    assert.match(day('14').class, /in-range/);
+    assert.equal(day('14').disabled, true);
+    assert.match(day('16').class, /range-end/);
+    assert.doesNotMatch(day('17').class, /in-range/);
+    await ui.click(ui.find('[data-date="2026-11-09"]'));
+    await ui.click(ui.find('#report-start-date'));
+    assert.match(day('09').class, /range-start/);
+    assert.match(day('09').class, /range-end/);
+    assert.doesNotMatch(day('10').class, /in-range/);
   } finally { ui.cleanup(); }
 });
 

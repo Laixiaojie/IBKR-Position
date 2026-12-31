@@ -10,7 +10,7 @@ import { saveReportCache } from '../src/reportCache.js';
 const { descriptor } = parse(readFileSync(new URL('../src/App.vue', import.meta.url), 'utf8'));
 const compiled = compileScript(descriptor, { id: 'app-report-test', inlineTemplate: true }).content
   .replace(/import (\w+) from "\.\/components\/[^"\n]+\.vue";/g,
-    (_, name) => `const ${name} = { inheritAttrs: false, render() { return '${name}'; } };`)
+    (_, name) => `const ${name} = '${name}';`)
   .replace(/from (['"])vue\1/g, `from '${import.meta.resolve('vue')}'`)
   .replace(/from (['"])\.\/([^'"]+)\1/g, (_, quote, path) => `from '${new URL(`../src/${path}`, import.meta.url).href}'`);
 const previousDocument = globalThis.document;
@@ -49,8 +49,16 @@ const credentials = JSON.stringify({ token: 'test-token', queryId: 'test-query' 
 test('first visit shows account setup and no fabricated portfolio', async () => {
   const html = await render(storage());
   noReport(html);
-  assert.ok(html.includes('FlexSettings'));
+  assert.match(html, /<FlexSettings[^>]*setup-only="true"/);
   assert.ok(html.includes('连接你的账户'));
+});
+
+test('设置入口在标题栏右侧，品牌不再作为按钮', async () => {
+  const html = await render(storage());
+  const header = html.match(/<header[\s\S]*?<\/header>/)[0];
+  const [brand, actions] = header.split('class="header-actions"');
+  assert.doesNotMatch(brand, /<button/);
+  assert.match(actions, /<button[^>]*aria-haspopup="dialog"[^>]*aria-label="设置"/);
 });
 
 test('saved credentials without a report retain a manual query entry point', async () => {

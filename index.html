@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>
     // 在加载样式和 Vue 之前恢复主题，避免深色模式下首屏先闪过浅色背景。
-    try {
-      document.documentElement.dataset.theme = localStorage.getItem("totalview.theme") === "dark" ? "dark" : "light";
-    } catch { document.documentElement.dataset.theme = "light"; }
-    document.documentElement.style.colorScheme = document.documentElement.dataset.theme;
+    const root = document.documentElement;
+    let mode;
+    try { mode = localStorage.getItem("totalview.theme"); } catch {}
+    root.dataset.themeMode = mode === "dark" || mode === "light" ? mode : "system";
+    root.dataset.theme = root.dataset.themeMode === "system"
+      ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light") : mode;
+    root.style.colorScheme = root.dataset.theme;
   </script>
   <link rel="icon" href="/favicon.ico?v=6" type="image/x-icon" sizes="16x16 32x32 48x48 64x64 128x128 256x256">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=6">

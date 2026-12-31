@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { language, t } from '../i18n.js';
 import { CalendarDays, ChevronLeft, ChevronRight, X } from '../icons.js';
 import { calendarDays, movePickerDay, pickerBounds, pickerMonth } from '../datePicker.js';
+import SettingsSelect from './SettingsSelect.vue';
 
 const props = defineProps({ from: String, to: String, max: { type: String, required: true }, disabled: Boolean, invalid: Boolean, describedby: String });
 const emit = defineEmits(['update:from', 'update:to']);
@@ -83,7 +84,7 @@ async function moveDay(event, date) {
   panel.value?.querySelector(`[data-date="${next}"]`)?.focus();
 }
 
-// 通过指针按下的位置判断是否点到了组件外；Safari 操作原生选择器时也可能暂时失焦。
+// 只用实际的指针位置判断是否点到了组件外，切换月份时的焦点转移不收起日历。
 function outside(event) {
   const inside = event.composedPath?.().includes(root.value) || root.value?.contains(event.target);
   if (active.value && !inside) close(false);
@@ -127,11 +128,9 @@ onUnmounted(() => {
         <button type="button" class="month-arrow" :aria-label="t('previousMonth')" :disabled="month <= bounds.min.slice(0, 7)" @click="moveMonth(-1)">
           <ChevronLeft aria-hidden="true" />
         </button>
-        <input class="calendar-year" type="number" :value="year" :min="Number(bounds.min.slice(0, 4))" :max="Number(bounds.max.slice(0, 4))"
+        <input class="form-input calendar-year" type="number" :value="year" :min="Number(bounds.min.slice(0, 4))" :max="Number(bounds.max.slice(0, 4))"
           step="1" inputmode="numeric" :aria-label="t('calendarYear')" @change="changeYear" @keydown.enter.prevent="$event.target.blur()">
-        <select class="calendar-month" :value="month" :aria-label="t('calendarMonth')" @change="setMonth($event.target.value)">
-          <option v-for="item in months" :key="item.value" :value="item.value" :disabled="item.disabled">{{ item.label }}</option>
-        </select>
+        <SettingsSelect :model-value="month" :options="months" :aria-label="t('calendarMonth')" @update:model-value="setMonth" />
         <button type="button" class="month-arrow" :aria-label="t('nextMonth')" :disabled="month >= bounds.max.slice(0, 7)" @click="moveMonth(1)">
           <ChevronRight aria-hidden="true" />
         </button>
@@ -140,7 +139,10 @@ onUnmounted(() => {
         <span v-for="(label, index) in weekdays" :key="`week-${index}`" class="weekday">{{ label }}</span>
         <template v-for="(day, index) in days" :key="day?.date || index">
           <button v-if="day" type="button" class="day" :data-date="day.date" :disabled="disabled || day.disabled"
-            :aria-label="day.date" :aria-pressed="day.date === selected" @click="choose(day, $event)" @keydown="moveDay($event, day.date)">{{ day.day }}</button>
+            :class="{ 'in-range': day.date >= from && day.date <= to, 'range-start': day.date === from, 'range-end': day.date === to }"
+            :aria-label="day.date" :aria-pressed="day.date === selected" @click="choose(day, $event)" @keydown="moveDay($event, day.date)">
+            <span>{{ day.day }}</span>
+          </button>
           <span v-else aria-hidden="true"></span>
         </template>
       </div>
@@ -153,27 +155,55 @@ onUnmounted(() => {
 .date-trigger { display: flex; align-items: center; justify-content: space-between; gap: 5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .date-trigger svg { width: 17px; color: var(--input-icon); }
 .date-trigger[aria-invalid="true"] { border-color: var(--notice); }
-.date-calendar { scroll-margin-block: 12px; margin-top: 10px; padding: 6px 10px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.date-calendar {
+  scroll-margin-block: 12px;
+  margin-top: 10px;
+  padding: 4px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--menu-shadow);
+  animation: calendar-in .18s ease-out;
+}
+@keyframes calendar-in { from { opacity: 0; transform: translateY(-4px); } }
+.date-trigger[aria-expanded="true"] svg { color: var(--text); }
 .calendar-caption { display: flex; align-items: center; justify-content: space-between; padding-left: 8px; color: var(--muted); font-size: 13px; }
 .calendar-close, .month-arrow { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; }
 .calendar-close svg, .month-arrow svg { width: 18px; height: 18px; }
-.calendar-header { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
-.calendar-year, .calendar-month { min-width: 0; height: 44px; padding: 0 4px; border: 1px solid var(--input-border); border-radius: 6px; background: var(--surface); font-size: 16px; }
-.calendar-year { flex: 1 1 80px; width: 80px; text-align: center; }
-.calendar-month { flex: 1 1 72px; width: 72px; }
+.calendar-header { display: grid; grid-template-columns: 44px repeat(2, minmax(0, 1fr)) 44px; align-items: center; gap: 6px; margin-bottom: 6px; }
+.calendar-header :deep(.form-input) { height: 44px; font-size: 16px; }
+.calendar-year { padding-inline: 4px; text-align: center; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekday { text-align: center; padding: 8px 0; color: var(--muted); font-size: 12px; }
-.day, .month-arrow, .calendar-close { border-radius: 7px; }
-.day { height: 44px; padding: 0; font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
-.day:disabled, .month-arrow:disabled { opacity: .3; cursor: not-allowed; }
+.month-arrow, .calendar-close { border-radius: 8px; }
+.day { display: grid; place-items: center; position: relative; height: 44px; font-variant-numeric: tabular-nums; }
+.day span { display: grid; place-items: center; width: min(34px, 100%); aspect-ratio: 1; border-radius: 50%; transition: background-color .15s; }
+.day.in-range::before { content: ''; position: absolute; inset: 5px 0; background: var(--accent-soft); }
+.day:is(:nth-child(7n+1), [data-date$="-01"])::before { border-radius: 17px 0 0 17px; }
+.day:is(:nth-child(7n), :last-child)::before { border-top-right-radius: 17px; border-bottom-right-radius: 17px; }
+.day.range-start::before { left: 50%; }
+.day.range-end::before { right: 50%; }
+.day.in-range span { position: relative; }
+.day:is(.range-start, .range-end) span { box-shadow: inset 0 0 0 1px var(--input-icon); background: var(--surface); }
+.day:disabled { opacity: 1; cursor: not-allowed; }
+.day:disabled span, .month-arrow:disabled { opacity: .35; }
 @media (hover: hover) and (pointer: fine) {
-  .day:enabled:hover, .month-arrow:enabled:hover, .calendar-close:hover { background: var(--accent-soft); }
+  .day:enabled:hover span, .month-arrow:enabled:hover, .calendar-close:enabled:hover { background: var(--accent-soft); }
+  .day.in-range:enabled:hover span { background: var(--input-border); }
 }
 .date-range-picker button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.day[aria-pressed="true"]:enabled { background: var(--button-bg); color: var(--button-ink); }
+.day[aria-pressed="true"]:enabled span, .day.in-range[aria-pressed="true"]:enabled:hover span {
+  color: var(--button-ink);
+  background: var(--button-bg);
+  box-shadow: none;
+}
 @media (max-width: 440px) {
   .date-fields { gap: 10px; }
   .date-trigger { font-size: 14px; padding-inline: 9px; }
+}
+@media (max-width: 380px) {
+  .calendar-header { gap: 3px; }
+  .calendar-header :deep(.select-trigger) { gap: 2px; padding-inline: 6px; }
 }
 @media (max-width: 355px) { .date-fields { grid-template-columns: 1fr; } }
 </style>

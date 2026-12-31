@@ -1,21 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { parse, compileScript } from '@vue/compiler-sfc';
+import { componentUrl } from './componentUrl.js';
 import { createSSRApp, ref } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 
 // 渲染真实摘要和两个子组件，覆盖不支持动画时的文本、金额单位和隐私状态。
-function componentUrl(name) {
-  const file = new URL(`../src/components/${name}.vue`, import.meta.url);
-  const { descriptor } = parse(readFileSync(file, 'utf8'));
-  const code = compileScript(descriptor, { id: name, inlineTemplate: true }).content
-    .replace(/from (['"])([^'"]+)\1/g, (_, quote, path) => {
-      if (path.endsWith('.vue')) return `from '${componentUrl(path.slice(2, -4))}'`;
-      return `from '${path.startsWith('.') ? new URL(path, file).href : import.meta.resolve(path)}'`;
-    });
-  return `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
-}
 const previous = globalThis.document;
 globalThis.document = { documentElement: {} };
 let Summary;

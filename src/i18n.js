@@ -37,7 +37,7 @@ const messages = {
   GetStatement: ["获取报表失败（GetStatement）", "Report retrieval failed (GetStatement)"],
   parseReport: ["解析报表失败", "Report parsing failed"],
   "IBKR 1003": ["IBKR 1003：报表不可用，请检查该 Query ID 的报表及查询日期是否可用。", "IBKR 1003: Statement unavailable. Check the report and date range for this query ID."],
-  localHistoryNote: [`本机浏览器仅保存最近 ${HISTORY_LIMIT} 个日期的净值，清除网站数据后无法恢复。`, `This browser stores up to ${HISTORY_LIMIT} dates of equity history. Clearing site data removes it permanently.`],
+  localHistoryNote: [`本机仅保留最近 ${HISTORY_LIMIT} 条净值，清除网站数据后无法恢复。`, `This browser keeps ${HISTORY_LIMIT} equity records. Clearing site data removes them.`],
   directNetwork: ["转发请求失败或超时，请检查网络和 Cloudflare 代理。", "Request failed or timed out. Check your network and Cloudflare proxy."],
   directFormat: ["不支持的报表格式，请使用项目配置的竖线（|）分隔文本模板。", "Unsupported report format. Use the project's pipe-delimited (|) text template."],
   directResponse: ["IBKR 未返回有效报表编号，请检查 Token 和 Query ID。", "IBKR did not return a valid reference code. Check your token and query ID."],
@@ -47,7 +47,11 @@ const messages = {
   rateFailed: ["汇率不可用，暂时无法换算人民币，请点击刷新按钮重试。", "Exchange rate unavailable. Use the refresh button to retry before converting to CNY."],
   darkMode: ["切换深色模式", "Switch to dark mode"], lightMode: ["切换浅色模式", "Switch to light mode"],
   title: ["慈善日记", "Charity Diary"], subtitle: ["慈善事业，一目了然", "Your Charity, clear as day"],
-  account: ["账户设置", "Account settings"], overview: ["资产总览", "Portfolio overview"],
+  settings: ["设置", "Settings"], account: ["账户配置", "Account"], overview: ["资产总览", "Portfolio overview"],
+  reportSettings: ["报表设置", "Report settings"], displayPreferences: ["显示偏好", "Display preferences"],
+  appearance: ["外观模式", "Appearance"], interfaceLanguage: ["界面语言", "Language"],
+  system: ["跟随系统", "System"], light: ["浅色", "Light"], dark: ["深色", "Dark"],
+  goBack: ["返回", "Back"], saveSettings: ["保存设置", "Save settings"],
   asOf: ["截至", "As of"], equity: ["净资产", "Net equity"],
   noReport: ["暂无报表数据", "No report data yet"], loadReport: ["查询报表", "Load report"],
   show: ["显示数字", "Show numbers"], hide: ["隐藏数字", "Hide numbers"],
@@ -75,7 +79,9 @@ const messages = {
   weight: ["权重", "Weight"], time: ["时间", "Time"], buy: ["买入", "Buy"], sell: ["卖出", "Sell"],
   emptyTrades: ["暂无交易记录", "No trades yet"], back: ["返回持仓", "Back"],
   loginTitle: ["连接你的账户", "Connect your account"],
-  accountNote: ["保存 IBKR 凭据和成本汇率后，请手动查询报表。", "Save your IBKR credentials and cost FX rate, then load your report manually."],
+  accountNote: ["保存 IBKR 凭据后，手动查询报表。", "Save your IBKR credentials, then load your report manually."],
+  credentialNote: ["凭据在本浏览器中以明文保存，请仅在可信设备上使用。", "Credentials are stored unencrypted in this browser. Use a trusted device."],
+  missingCredentials: ["请填写 Flex Token 和 Query ID。", "Enter your Flex Token and Query ID."],
   tokenPlaceholder: ["输入访问令牌", "Enter access token"], queryPlaceholder: ["输入查询模板 ID", "Enter query ID"],
   reveal: ["显示令牌", "Show token"], conceal: ["隐藏令牌", "Hide token"],
   save: ["保存", "Save"], saveFailed: ["保存失败，请允许浏览器使用本地存储。", "Could not save. Please allow local storage in your browser."],
@@ -86,7 +92,12 @@ export function t(key) { return messages[key]?.[language.value === "en" ? 1 : 0]
 
 // 先切换当前页面的语言，即使浏览器禁止保存偏好也能立即生效。
 export function toggleLanguage() {
-  language.value = language.value === "zh" ? "en" : "zh";
+  setLanguage(language.value === "zh" ? "en" : "zh");
+}
+
+export function setLanguage(value) {
+  if (value === language.value) return;
+  language.value = value;
   updateDocument();
   try { localStorage.setItem("totalview.language", language.value); } catch {}
 }
