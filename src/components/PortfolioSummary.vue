@@ -7,6 +7,7 @@ import { t } from "../i18n.js";
 import { Binary, CalendarDays, Dice5, DollarSign, Eye, EyeOff, JapaneseYen, LoaderCircle, RefreshCw } from "../icons.js";
 import { equityChange, equitySeries, portfolioEquity, recordEquity, reportDay } from "../equityHistory.js";
 import { formatNumber, numeric } from "../format.js";
+import { resolveOverviewPalette } from "../overviewPalette.js";
 import { useCurrency } from "../useCurrency.js";
 import { usePrivacy } from "../usePrivacy.js";
 
@@ -16,6 +17,7 @@ const props = defineProps({
   history: { type: Array, default: () => [] },
   excludedCurrencies: { type: Array, default: () => [] },
   trendDays: Number,
+  overviewPalette: String,
   fxRate: Number,
   costFxRate: [Number, String],
   rateBusy: Boolean,
@@ -69,6 +71,12 @@ const trendHistory = computed(() => {
   const values = [12345.67, 34567.89, 23456.78, 45678.90, 23456.78];
   return history.map((item, i) => ({ ...item, value: values[(history.length - 1 - i) % values.length] }));
 });
+// 面板配色和「较期初」共用图上首尾两点，不跟随今日盈亏或悬停位置。
+const trendChange = computed(() => {
+  const history = trendHistory.value;
+  return history.length > 1 ? history.at(-1).value - history[0].value : null;
+});
+const palette = computed(() => resolveOverviewPalette(props.overviewPalette, trendChange.value));
 const costRate = computed(() => equity.value === null ? null : numeric(props.costFxRate));
 // 汇率差乘以美元净值得到人民币汇兑盈亏；显示美元时再按当前汇率折回。
 const fxProfit = computed(() => {
@@ -79,31 +87,31 @@ const fxProfit = computed(() => {
 </script>
 
 <template>
-  <section class="overview" :aria-label="t('overview')">
-    <header>
-      <div class="report-date"><CalendarDays aria-hidden="true" />{{ t('asOf') }} {{ displayNumber(reportDate) }}</div>
-      <div class="actions">
-        <PressButton type="button" class="icon-button" :disabled="busy" :aria-busy="rateBusy"
-          :aria-label="currencyTitle" :title="currencyTitle" @click="$emit('currency-toggle')">
-          <LoaderCircle v-if="rateBusy" class="spinning" aria-hidden="true" />
-          <DollarSign v-else-if="currency === 'USD'" aria-hidden="true" /><JapaneseYen v-else aria-hidden="true" />
-        </PressButton>
-        <PressButton type="button" class="icon-button number-toggle" :aria-pressed="replaceNumbers"
-          :aria-label="t('replaceNumbers')" :title="t('replaceNumbers')" @click="replaceNumbers = !replaceNumbers">
-          <Dice5 v-if="replaceNumbers" aria-hidden="true" />
-          <Binary v-else aria-hidden="true" />
-        </PressButton>
-        <PressButton type="button" class="icon-button" :aria-pressed="numbersHidden" :aria-label="privacyTitle"
-          :title="privacyTitle" @click="numbersHidden = !numbersHidden">
-          <EyeOff v-if="numbersHidden" aria-hidden="true" /><Eye v-else aria-hidden="true" />
-        </PressButton>
-        <PressButton type="button" class="icon-button" :disabled="busy" :aria-busy="busy"
-          :aria-label="refreshTitle" :title="refreshTitle" @click="$emit('refresh')">
-          <RefreshCw :class="{ spinning: busy }" aria-hidden="true" />
-        </PressButton>
-      </div>
-    </header>
-    <div class="overview-body">
+  <section class="overview" :data-palette="palette" :aria-label="t('overview')">
+    <div class="overview-head">
+      <header>
+        <div class="report-date"><CalendarDays aria-hidden="true" />{{ t('asOf') }} {{ displayNumber(reportDate) }}</div>
+        <div class="actions">
+          <PressButton type="button" class="icon-button" :disabled="busy" :aria-busy="rateBusy"
+            :aria-label="currencyTitle" :title="currencyTitle" @click="$emit('currency-toggle')">
+            <LoaderCircle v-if="rateBusy" class="spinning" aria-hidden="true" />
+            <DollarSign v-else-if="currency === 'USD'" aria-hidden="true" /><JapaneseYen v-else aria-hidden="true" />
+          </PressButton>
+          <PressButton type="button" class="icon-button number-toggle" :aria-pressed="replaceNumbers"
+            :aria-label="t('replaceNumbers')" :title="t('replaceNumbers')" @click="replaceNumbers = !replaceNumbers">
+            <Dice5 v-if="replaceNumbers" aria-hidden="true" />
+            <Binary v-else aria-hidden="true" />
+          </PressButton>
+          <PressButton type="button" class="icon-button" :aria-pressed="numbersHidden" :aria-label="privacyTitle"
+            :title="privacyTitle" @click="numbersHidden = !numbersHidden">
+            <EyeOff v-if="numbersHidden" aria-hidden="true" /><Eye v-else aria-hidden="true" />
+          </PressButton>
+          <PressButton type="button" class="icon-button refresh" :disabled="busy" :aria-busy="busy"
+            :aria-label="refreshTitle" :title="refreshTitle" @click="$emit('refresh')">
+            <RefreshCw :class="{ spinning: busy }" aria-hidden="true" />
+          </PressButton>
+        </div>
+      </header>
       <div class="equity" role="group" :aria-label="`${t('equity')} ${currency}`">
         <div class="equity-slot">
           <span ref="amountAnchor" class="amount-anchor" aria-hidden="true"></span>
@@ -112,7 +120,9 @@ const fxProfit = computed(() => {
           </strong>
         </div>
       </div>
-      <EquityTrend :history="trendHistory" :incomplete="trendHistory.length < trendWindow.length" />
+    </div>
+    <div class="overview-body">
+      <EquityTrend :history="trendHistory" :change="trendChange" :incomplete="trendHistory.length < trendWindow.length" />
       <dl>
         <div>
           <dt :title="t('dailyProfitNote')">{{ t('dailyProfit') }}</dt>
@@ -136,16 +146,32 @@ const fxProfit = computed(() => {
 </template>
 
 <style scoped>
-.overview { padding-top: 14px; }
+.overview {
+  --inset: 24px;
+  margin-top: 16px;
+  padding-inline: var(--inset);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.overview-head {
+  margin: 0 calc(-1 * var(--inset)) 14px;
+  padding: 12px var(--inset);
+  background: var(--head-bg, var(--bg));
+  color: var(--head-ink, var(--text));
+  border-radius: 8px 8px 0 0;
+}
 header, .report-date, .actions { display: flex; align-items: center; }
-header { justify-content: space-between; margin: 0 -12px 14px 0; }
-.report-date { gap: 8px; font-size: 13px; color: var(--overview-muted); }
+header { justify-content: space-between; margin: 0 -11px 4px 0; }
+.report-date { gap: 8px; font-size: 13px; color: var(--head-ink, var(--overview-muted)); }
 .report-date .lucide { width: 16px; }
-.actions :deep(.icon-button) { color: var(--accent); }
-.actions :deep(.icon-button:enabled:hover) { background: color-mix(in srgb, var(--surface) 52%, transparent); }
-.actions :deep(.icon-button[aria-pressed="true"]) { background: var(--accent-soft); }
-.equity { container-type: inline-size; margin-bottom: 16px; }
-dt span { margin-left: 4px; font-size: 12px; color: var(--accent); }
+.actions :deep(.icon-button:not(.refresh)) { color: inherit; }
+.actions :deep(.icon-button.refresh) { color: var(--head-ink, var(--accent)); }
+.actions :deep(.icon-button:enabled:hover) { background: color-mix(in srgb, currentColor 8%, transparent); }
+.actions :deep(.icon-button[aria-pressed="true"]) { background: color-mix(in srgb, currentColor 12%, transparent); }
+.equity { container-type: inline-size; }
+dt span { margin-left: 4px; font: 500 12px var(--data-font); }
 .equity-slot { position: relative; height: 1.2em; font: 600 46px/1.2 var(--data-font); }
 .amount-anchor { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; }
 strong { display: block; font: inherit; overflow-wrap: anywhere; }
@@ -155,14 +181,27 @@ strong { display: block; font: inherit; overflow-wrap: anywhere; }
   z-index: 2;
   container-type: inline-size;
   text-align: left;
-  padding: 9px var(--page-gutter);
-  background: var(--panel);
+  padding: 9px calc(var(--page-gutter) + var(--inset));
+  background: var(--head-bg, var(--bg));
   border-bottom: 1px solid var(--line);
   font-size: 24px;
 }
-dl { display: grid; grid-template-columns: 1.25fr .9fr 1.25fr; gap: 12px; background: var(--overview-bg); padding: 18px 20px; }
+dl {
+  display: grid;
+  grid-template-columns: 1.25fr .9fr 1.25fr;
+  gap: 10px;
+  margin-inline: calc(-1 * var(--inset));
+  padding: 18px var(--inset);
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(var(--metrics-tint), var(--bg));
+  box-shadow: inset 0 1px color-mix(in srgb, var(--metrics-divider) 55%, transparent);
+}
 dl > div:last-child { text-align: right; }
-dl > div:nth-child(2) { text-align: center; }
+dl > div:nth-child(2) {
+  text-align: center;
+  border-inline: 1px solid var(--metrics-divider);
+  border-image: linear-gradient(transparent, var(--metrics-divider) 25% 75%, transparent) 1;
+}
 dl > div { min-width: 0; container-type: inline-size; }
 dt, dd:last-child { font-size: 13px; color: var(--overview-muted); }
 dd:nth-child(2) { font: 600 19px/1.25 var(--data-font); margin: 5px 0 4px; overflow-wrap: anywhere; }
@@ -170,29 +209,31 @@ dd:last-child, dt span { font-size: 12px; }
 @container (max-width: 425px) { .equity-slot { font-size: 36px; } }
 @container (max-width: 310px) { .equity-slot { font-size: 30px; } }
 @media (min-width: 921px) and (max-height: 800px) {
-  .overview { padding-top: 7px; }
-  header { margin-bottom: 6px; }
+  .overview { margin-top: 10px; }
+  .overview-head { padding-block: 7px 8px; margin-bottom: 8px; }
   dl { padding-block: 12px; }
 }
 @media (max-width: 920px) {
-  .overview { padding-top: 9px; }
-  header { margin-bottom: 8px; }
-  dl { padding: 14px 12px; }
+  .overview { --inset: 16px; margin-top: 12px; }
+  .overview-head { padding-block: 7px 10px; margin-bottom: 10px; }
+  dl { padding-block: 14px; }
 }
 @media (max-width: 520px) {
   .report-date { gap: 5px; font-size: 12px; }
-  dl { gap: 6px; }
+  dl { gap: 4px; }
   dt { font-size: 12px; }
   dd:nth-child(2) { font-size: 16px; }
   dd:last-child, dt span { font-size: 11px; }
   dt span { margin: 0; }
   dl:has(.wide-amount) { grid-template-columns: 1fr; gap: 10px; }
-  dl:has(.wide-amount) > div { display: grid; grid-template-columns: 34% 1fr; align-items: center; text-align: left; }
+  dl:has(.wide-amount) > div { display: grid; grid-template-columns: 34% 1fr; align-items: center; text-align: left; border: 0; }
   dl:has(.wide-amount) dd { text-align: right; margin: 0; }
   dl:has(.wide-amount) dd:last-child { grid-column: 1 / -1; }
   dl:has(.wide-amount) dd:nth-child(2) { container-type: inline-size; }
 }
-@media (max-width: 355px) {
+@media (max-width: 382px) {
+  .overview { --inset: 10px; }
+  header { margin-right: -9px; }
   .report-date .lucide { display: none; }
 }
 </style>

@@ -21,7 +21,6 @@
   --gain-soft: #dcf1e8;
   --loss-soft: #fbe8e0;
   --overview-bg: #e8f1ef;
-  --overview-muted: #4d6863;
   --holding-gain-surface: #f0f8f4;
   --holding-loss-surface: #fdf3f2;
   --gold-surface: #faf5e8;
@@ -50,7 +49,6 @@
   --gain-soft: #224439;
   --loss-soft: #503731;
   --overview-bg: #1a3031;
-  --overview-muted: #aec9c5;
   --holding-gain-surface: #203932;
   --holding-loss-surface: #3b2d2e;
   --gold-surface: #403724;
@@ -58,3 +56,62 @@
   --landscape-tint: #0c2439aa;
   --shadow: 0 20px 64px #00141259;
 }
+
+/* 净值面板和设置中的双色样本共用调色板。 */
+[data-palette] {
+  --trend-red: #ed3038;
+  --trend-green: #009361;
+  --pair: #1b1b1e;
+}
+:root[data-theme="dark"] [data-palette] {
+  --trend-red: #ff655d;
+  --trend-green: #42d69a;
+}
+.overview {
+  --bg: #fffefd;
+  --text: #1b1b1e;
+  --overview-muted: #5c5c64;
+  --line: #dfdee1;
+  --accent: var(--overview-muted);
+  --accent-soft: color-mix(in srgb, var(--text) 12%, var(--bg));
+  --metrics-tint: color-mix(in srgb, var(--accent) 5%, var(--bg));
+  --metrics-divider: color-mix(in srgb, var(--accent) 10%, var(--line));
+}
+:where(:root[data-theme="dark"]) .overview,
+[data-palette="coral"], [data-palette="lemon"], [data-palette="flame"], [data-palette="berry"] {
+  --bg: #151519;
+  --text: #faf9fb;
+  --overview-muted: #bbbac2;
+  --line: #3c3a46;
+  --metrics-tint: color-mix(in srgb, var(--accent) 10%, var(--bg));
+}
+
+[data-palette="redUp"], [data-palette="red"] { --accent: var(--trend-red); }
+[data-palette="greenUp"], [data-palette="green"] { --accent: var(--trend-green); }
+[data-palette="redUp"] { --pair: var(--trend-green); }
+[data-palette="greenUp"] { --pair: var(--trend-red); }
+[data-palette="mono"] { --accent: #191919; --pair: #fff; --bg: #fff; }
+:root[data-theme="dark"] [data-palette="mono"] { --accent: #fafafa; --pair: #191919; --bg: #161616; }
+[data-palette="coral"] { --accent: #ff655d; }
+[data-palette="lemon"] { --accent: #ffe234; }
+[data-palette="flame"] {
+  --accent: #ff812e; --pair: #224ad0;
+  --head-bg: var(--pair); --head-ink: #fff;
+}
+[data-palette="berry"] { --accent: #65edff; --pair: #48143e; --marker: #ff78b5; }
+.overview[data-palette="flame"] { --bg: #0b1834; --metrics-tint: #16316a; }
+.overview[data-palette="berry"] { --bg: #2b102c; --metrics-tint: var(--pair); }
+
+[data-palette="cobalt"] {
+  --accent: #244fdb; --pair: #dc5a06; --marker: var(--pair);
+  --head-bg: #2047cd; --head-ink: #fff;
+}
+[data-palette="cherry"] { --accent: #c41240; --pair: #c4e7ff; --head-ink: #941334; }
+[data-palette="butter"] { --accent: #153fcb; --pair: #ffe66d; --head-ink: #153490; --marker: #b87400; }
+[data-palette="peach"] { --accent: #7633df; --pair: #ffab89; --head-ink: #431975; --marker: #ff5c26; }
+.overview:is([data-palette="cherry"], [data-palette="butter"], [data-palette="peach"]) {
+  --head-bg: var(--pair);
+}
+:root[data-theme="dark"] :is([data-palette="cobalt"], [data-palette="butter"]) { --accent: #88aaff; }
+:root[data-theme="dark"] [data-palette="cherry"] { --accent: #ff668c; }
+:root[data-theme="dark"] [data-palette="peach"] { --accent: #bd94ff; }

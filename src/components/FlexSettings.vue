@@ -3,16 +3,19 @@ import { computed, onMounted, ref } from "vue";
 import { t, language, toggleLanguage } from "../i18n.js";
 import { flexDateRange } from "../flexClient.js";
 import { HISTORY_LIMIT, MIN_TREND_DAYS, reportDay } from "../equityHistory.js";
+import { overviewPalettes } from "../overviewPalette.js";
 import { ArrowRight, ArrowRightLeft, Eye, EyeOff, Globe, Hash, Info, KeyRound, LockKeyhole, X } from "../icons.js";
 import DateRangePicker from "./DateRangePicker.vue";
 
-const props = defineProps({ saved: Object, costRate: [String, Number], trendDays: Number, editing: Boolean, error: String });
+const props = defineProps({ saved: Object, costRate: [String, Number], trendDays: Number, overviewPalette: String, editing: Boolean, error: String });
 const emit = defineEmits(["submit", "close"]);
 const dialog = ref(null);
 const visible = ref(false);
 const rate = ref(props.costRate);
 const days = ref(props.trendDays);
 const daysLabel = computed(() => `${days.value} ${t('days')}`);
+const paletteMode = ref(overviewPalettes.fixed.includes(props.overviewPalette) ? 'fixed' : 'auto');
+const paletteDraft = ref({ auto: 'redUp', fixed: 'red', [paletteMode.value]: props.overviewPalette });
 const defaults = flexDateRange();
 const maxEndDate = reportDay(defaults.toDate);
 const toDate = props.saved.toDate || maxEndDate;
@@ -47,7 +50,7 @@ onMounted(() => dialog.value.showModal());
     </header>
     <h1 id="access-title" tabindex="-1" autofocus>{{ t(editing ? 'account' : 'loginTitle') }}</h1>
     <p class="access-note">{{ t('accountNote') }}</p>
-    <form @submit.prevent="canSave && emit('submit', form, rate, days)">
+    <form @submit.prevent="canSave && emit('submit', form, rate, days, paletteDraft[paletteMode])">
       <div>
         <label class="form-label" for="flex-token">Flex Token</label>
         <div class="field">
@@ -92,6 +95,21 @@ onMounted(() => dialog.value.showModal());
           <input id="trend-days" v-model.number="days" type="range" :min="MIN_TREND_DAYS" :max="HISTORY_LIMIT"
             step="1" :aria-valuetext="daysLabel">
           <span aria-hidden="true">{{ HISTORY_LIMIT }}</span>
+        </div>
+      </div>
+      <div>
+        <div class="trend-heading palette-heading">
+          <label class="form-label" for="overview-palette">{{ t('overviewPalette') }}</label>
+          <div class="palette-mode" role="group" :aria-label="t('overviewPalette')">
+            <button v-for="(_, mode) in overviewPalettes" :key="mode" type="button"
+              :aria-pressed="paletteMode === mode" @click="paletteMode = mode">{{ t(`palette.${mode}`) }}</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="palette-swatch" :data-palette="paletteDraft[paletteMode]" aria-hidden="true"></span>
+          <select id="overview-palette" class="form-input" v-model="paletteDraft[paletteMode]">
+            <option v-for="choice in overviewPalettes[paletteMode]" :key="choice" :value="choice">{{ t(`palette.${choice}`) }}</option>
+          </select>
         </div>
       </div>
       <p v-if="error" role="alert" class="message">{{ error }}</p>
@@ -148,6 +166,21 @@ form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .trend-heading output { color: var(--accent); font-weight: 600; }
 .trend-range { color: var(--muted); font: 13px var(--data-font); }
 #trend-days { flex: 1; min-width: 0; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.palette-heading { margin-bottom: 7px; flex-wrap: wrap; }
+.palette-mode { display: flex; padding: 3px; border-radius: 8px; background: var(--accent-soft); }
+.palette-mode button { padding: 6px 12px; border-radius: 6px; color: var(--muted); font-size: 13px; }
+.palette-mode button[aria-pressed="true"] { color: var(--accent); background: var(--surface); font-weight: 600; }
+#overview-palette { padding-left: 42px; cursor: pointer; min-width: 0; }
+.palette-swatch {
+  position: absolute;
+  left: 14px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(120deg, var(--accent) 50%, var(--pair) 50%);
+  box-shadow: inset 0 0 0 1px #0001;
+}
 .field-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 9px; color: var(--muted); font-size: 12px; line-height: 1.65; }
 .field-note .lucide { width: 14px; height: 14px; margin-top: 3px; }
 .message { margin-top: 7px; }

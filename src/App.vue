@@ -9,13 +9,15 @@ import { refreshHistory } from "./refreshHistory.js";
 import { fetchExchangeRates, withHkdFallback } from "./exchangeRates.js";
 import { mergeEquityHistory, normalizeTrendDays, readEquityHistory, recordEquity, reportDay, saveEquityHistory } from "./equityHistory.js";
 import { readReportCache, saveReportCache } from "./reportCache.js";
+import { normalizeOverviewPalette } from "./overviewPalette.js";
 import { language, t, toggleLanguage } from "./i18n.js";
 import { theme, toggleTheme } from "./theme.js";
 import { ArrowRight, CircleAlert, FileChartColumn, Globe, LoaderCircle, Moon, Sun } from "./icons.js";
 
 const storageKey = "totalview.flexCredentials";
 const trendDaysKey = "totalview.trendDays";
-// 趋势天数全局共用，排除哪些现金币种则按查询模板分别保存。
+const overviewPaletteKey = "totalview.overviewPalette";
+// 趋势天数和配色全局共用，排除哪些现金币种则按查询模板分别保存。
 const exclusionsKey = queryId => `totalview.excludedCash.v1.${encodeURIComponent(queryId)}`;
 const numbersHidden = ref(false);
 provide("numbersHidden", numbersHidden);
@@ -34,7 +36,8 @@ function readSettings() {
         toDate: reportDay(value?.toDate)
       },
       costRate: localStorage.getItem("costFxRate") || 7.25,
-      trendDays: localStorage.getItem(trendDaysKey)
+      trendDays: localStorage.getItem(trendDaysKey),
+      overviewPalette: localStorage.getItem(overviewPaletteKey)
     };
   } catch {
     return { credentials: { token: "", queryId: "" }, costRate: 7.25 };
@@ -45,6 +48,7 @@ const initial = readSettings();
 const saved = ref(initial.credentials);
 const costFxRate = ref(initial.costRate);
 const trendDays = ref(normalizeTrendDays(initial.trendDays));
+const overviewPalette = ref(normalizeOverviewPalette(initial.overviewPalette));
 const hasCredentials = computed(() => Boolean(saved.value.token && saved.value.queryId));
 const loginOpen = ref(!hasCredentials.value);
 const themeTitle = computed(() => t(theme.value === "dark" ? "lightMode" : "darkMode"));
@@ -117,15 +121,17 @@ async function closeAccount() {
 }
 
 // 保存设置本身不发起查询。只有模板 ID 改变时才重新加载对应的本地报表。
-async function saveSettings(credentials, costRate, days) {
+async function saveSettings(credentials, costRate, days, palette) {
   try {
     const queryChanged = saved.value.queryId !== credentials.queryId;
     localStorage.setItem(storageKey, JSON.stringify(credentials));
     localStorage.setItem("costFxRate", costRate);
     localStorage.setItem(trendDaysKey, days);
+    localStorage.setItem(overviewPaletteKey, palette);
     saved.value = credentials;
     costFxRate.value = costRate;
     trendDays.value = days;
+    overviewPalette.value = palette;
     if (queryChanged) restoreReport(credentials.queryId);
     await closeAccount();
   } catch {
@@ -208,7 +214,7 @@ async function sync() {
 
 <template>
   <FlexSettings v-if="loginOpen" :saved="saved" :editing="hasCredentials" :cost-rate="costFxRate" :error="error"
-    :trend-days="trendDays" @submit="saveSettings" @close="closeAccount" />
+    :trend-days="trendDays" :overview-palette="overviewPalette" @submit="saveSettings" @close="closeAccount" />
   <main :class="{ landscape: !report }" :aria-label="t('overview')">
     <header ref="topbar" class="topbar">
       <div class="topbar-inner page-width">
@@ -235,7 +241,7 @@ async function sync() {
     <div v-if="report" class="dashboard page-width">
       <p v-if="error && !loginOpen" class="message" role="alert"><CircleAlert aria-hidden="true" />{{ error }}</p>
       <PortfolioSummary :key="saved.queryId" :topbar="topbar" :report="displayReport" :history="equityHistory" :fx-rate="fxRate" :cost-fx-rate="costFxRate"
-        :excluded-currencies="excludedCurrencies"
+        :excluded-currencies="excludedCurrencies" :overview-palette="overviewPalette"
         :trend-days="trendDays" :rate-busy="rateBusy" :busy="busy" @currency-toggle="toggleCurrency" @refresh="sync" />
       <HoldingsGrid :key="`holdings:${saved.queryId}`" :holdings="report.holdings" :cash-balances="displayReport.cashBalances"
         :quotes="quotes"

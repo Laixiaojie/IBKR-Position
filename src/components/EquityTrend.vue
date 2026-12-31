@@ -8,7 +8,7 @@ import { t } from "../i18n.js";
 import { useCurrency } from "../useCurrency.js";
 import { usePrivacy } from "../usePrivacy.js";
 
-const props = defineProps({ history: { type: Array, default: () => [] }, incomplete: Boolean });
+const props = defineProps({ history: { type: Array, default: () => [] }, change: Number, incomplete: Boolean });
 const { displayAmount, formatMoney } = useCurrency();
 const { numbersHidden, replaceNumbers, displayNumber } = usePrivacy();
 const reducedMotion = useReducedMotion();
@@ -87,7 +87,6 @@ const dates = computed(() => {
   return dateTicks(bounds.value.start, bounds.value.end, limit);
 });
 const shortDate = date => displayNumber(date.slice(5).replace('-', '.'));
-const change = computed(() => props.history.length > 1 ? signed(props.history.at(-1).value - props.history[0].value, formatMoney) : '');
 const active = computed(() => selected.value === null ? null : points.value[selected.value]);
 const latest = computed(() => pixels.value.at(-1));
 const marker = computed(() => pixels.value.at(selected.value ?? -1));
@@ -127,7 +126,7 @@ function step(direction) {
       <span v-if="active && !bubble">{{ shortDate(active.date) }} <b>{{ displayNumber(formatMoney(active.value)) }}</b></span>
       <span v-else-if="incomplete && history.length">{{ t('missingCashDays') }}</span>
       <span v-else-if="history.length === 1">{{ t('trendFirstPoint') }}</span>
-      <span v-else-if="history.length > 1">{{ t('trendChange') }} <b>{{ displayNumber(change) }}</b></span>
+      <span v-else-if="change != null">{{ t('trendChange') }} <b>{{ displayNumber(signed(change, formatMoney)) }}</b></span>
     </div>
     <div v-if="points.length" ref="plot" class="trend-plot" tabindex="0" role="group" :aria-label="t('trendNavigation')"
       @pointermove="select" @pointerdown="select" @pointerleave="leave"
@@ -174,28 +173,28 @@ function step(direction) {
 .equity-trend { color: var(--accent); container-type: inline-size; }
 .trend-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 23px; margin-bottom: 7px; color: var(--overview-muted); font-size: 12px; }
 .trend-caption > span { text-align: right; overflow-wrap: anywhere; }
-.trend-caption b { margin-left: 5px; color: var(--accent); font: 500 14px/1.2 var(--data-font); }
+.trend-caption b { margin-left: 5px; color: var(--text); font: 600 14px/1.2 var(--data-font); }
 h3 { color: var(--text); font-size: 14px; font-weight: 600; flex-shrink: 0; }
 .trend-plot { position: relative; height: clamp(168px, 23cqi, 190px); touch-action: pan-y pinch-zoom; cursor: crosshair; user-select: none; }
 svg, .trend-area { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.trend-scale line { stroke: color-mix(in srgb, currentColor 16%, var(--bg)); stroke-dasharray: 3 5; }
+.trend-scale line { stroke: var(--line); stroke-dasharray: 3 5; }
 .trend-scale text, .trend-dates { font: 400 12px/1.25 var(--data-font); color: var(--overview-muted); fill: currentColor; }
 .trend-dates { position: relative; height: 37px; }
 .trend-dates span { position: absolute; top: 8px; transform: translateX(-50%); }
 .trend-dates span:first-child:not(:only-child) { transform: translateX(-10px); }
 /* 按到折线的距离叠加透明度，点阵始终保持 5px 间距。 */
-.trend-area { background: linear-gradient(color-mix(in srgb, currentColor 14%, transparent), transparent); }
+.trend-area { background: linear-gradient(color-mix(in srgb, currentColor 17%, transparent), transparent); }
 .trend-dots { mask-image: radial-gradient(circle, #000 .6px, transparent 1.2px); mask-size: 5px 5px; }
 path { fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; }
-.trend-line { stroke-width: 2.4; }
+.trend-line { stroke-width: 2.6; }
 .trend-guide { stroke-dasharray: 3 4; stroke-width: 1.2; opacity: .64; }
-.trend-halo { fill: currentColor; opacity: .14; }
-.trend-dot { fill: currentColor; stroke: var(--bg); stroke-width: 2; }
+.trend-halo { fill: var(--marker, currentColor); opacity: .14; }
+.trend-dot { fill: var(--marker, currentColor); stroke: var(--bg); stroke-width: 2; }
 .trend-dot.selected { stroke-width: 2.4; }
 .trend-readout {
   position: absolute; display: flex; align-items: center; gap: 10px; white-space: nowrap; pointer-events: none;
   padding: 8px 12px; border-radius: 6px; font: 400 13px/1.2 var(--data-font);
-  background: color-mix(in srgb, var(--accent) 40%, var(--text)); color: var(--bg); box-shadow: 0 4px 10px #0c302915;
+  background: var(--text); color: var(--bg); box-shadow: 0 4px 10px #09081717;
 }
 .trend-readout span { opacity: .83; }
 .trend-readout b { font-size: 15px; font-weight: 600; }

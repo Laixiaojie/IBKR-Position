@@ -26,7 +26,7 @@ function render(cashBalances, settings = {}) {
   const app = createSSRApp(Summary, {
     report: { toDate: '20261229', holdings: [], cashBalances },
     excludedCurrencies: ['HKD'], trendDays: 5, fxRate: 7, costFxRate: 6.5,
-    history: settings.history ?? []
+    history: settings.history ?? [], overviewPalette: settings.palette
   });
   app.provide('displayCurrency', ref('CNY'));
   app.provide('displayFxRate', ref(7));
@@ -47,11 +47,42 @@ test('排除港币后净值和当日盈亏只换算一次，汇兑盈亏不重�
 
 test('保留排除设置时，空报表不补零点，明确的零余额保留零点', async () => {
   const empty = await render([]);
+  assert.match(empty, /data-palette="neutral"/);
   assert.match(empty, /trend-empty/);
   assert.doesNotMatch(empty, /trend-dot/);
   const zero = await render([{ currencyPrimary: 'USD', netCashBalanceSLB: 0 }]);
+  assert.match(zero, /data-palette="neutral"/);
   assert.match(zero, /¥\s0\.00/);
   assert.match(zero, /trend-dot/);
+});
+
+test('概览按窗口内折线首尾定色，不受窗口外记录或当日反向涨跌影响', async () => {
+  const cash = [{ currencyPrimary: 'USD', netCashBalanceSLB: 100 }];
+  const series = values => values.map((value, i) => ({ date: `2026-12-${24 + i}`, value }));
+  // 渲染时会补入 29 日的净值 100，最近五条从 25 日开始。
+  const down = await render(cash, { history: series([50, 120, 105, 95, 90]) });
+  assert.match(down, /data-palette="green"/);
+  assert.match(down, /较期初\s*<b>-¥140\.00/);
+  assert.match(down, /\+¥70\.00/);
+  const up = await render(cash, { history: series([150, 80, 95, 105, 110]) });
+  assert.match(up, /data-palette="red"/);
+  assert.match(up, /较期初\s*<b>\+¥140\.00/);
+  assert.match(up, /-¥70\.00/);
+  const flat = await render(cash, { history: series([100, 120]) });
+  assert.match(flat, /data-palette="neutral"/);
+  assert.match(flat, /较期初\s*<b>\+¥0\.00/);
+});
+
+test('反向配色只交换涨跌色，固定配色不随走势变化', async () => {
+  const cash = [{ currencyPrimary: 'USD', netCashBalanceSLB: 100 }];
+  for (const [value, color] of [[80, 'green'], [100, 'neutral'], [120, 'red']]) {
+    const history = [{ date: '2026-12-28', value }];
+    const reversed = await render(cash, { history, palette: 'greenUp' });
+    assert.ok(reversed.includes(`data-palette="${color}"`));
+    const fixed = await render(cash, { history, palette: 'mono' });
+    assert.match(fixed, /data-palette="mono"/);
+  }
+  assert.match(await render([], { palette: 'red' }), /data-palette="red"/);
 });
 
 test('走势变化按区间首尾换汇，和今日盈亏分开，缺失或隐藏时不泄露金额', async () => {

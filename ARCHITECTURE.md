@@ -115,6 +115,7 @@ flowchart LR
 | `totalview.equityHistory.v1.<id>` | 按截止日排序的最近 60 条快照。同日最后一条有效记录覆盖旧记录。 |
 | `totalview.excludedCash.v1.<id>` | 已排除的现金币种代码列表。 |
 | `costFxRate`、`totalview.trendDays` | 成本汇率（默认 7.25）和显示天数，全站共用。 |
+| `totalview.overviewPalette` | 净值面板的固定配色或涨跌规则，跨查询模板共用；缺失或无效时默认红涨绿跌。 |
 | `totalview.theme`、`totalview.language` | 主题和语言。 |
 | `totalview.holdingsLayout`、`totalview.allocationStyle` | 卡片布局和占比图样式。 |
 
