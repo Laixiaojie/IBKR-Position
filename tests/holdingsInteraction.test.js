@@ -172,11 +172,11 @@ test('allocation styles switch every card without moving the carousel or reveali
   } finally { ui.cleanup(); }
 });
 
-test('两列平铺结束拖动并移除轮播副本，调整宽度和更新数据不重启轮播，切回后恢复', async () => {
+test('切换到平铺后结束拖动并移除轮播副本，调整宽度和更新数据不重启轮播，切回后恢复', async () => {
   const ui = mount();
   try {
     const [, layout] = ui.track.parent.children[0].children.filter(el => el.tag === 'button');
-    assert.equal(layout.props['aria-label'], '切换为两列平铺');
+    assert.equal(layout.props['aria-label'], '切换为平铺');
     ui.mouseDown(); ui.mouseMove(65); ui.step();
     assert.equal(ui.track.scroll, 35);
     layout.props.onClick();

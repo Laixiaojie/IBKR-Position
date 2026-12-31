@@ -144,12 +144,7 @@ header { justify-content: space-between; margin: 0 -12px 14px 0; }
 .actions :deep(.icon-button) { color: var(--accent); }
 .actions :deep(.icon-button:enabled:hover) { background: color-mix(in srgb, var(--surface) 52%, transparent); }
 .actions :deep(.icon-button[aria-pressed="true"]) { background: var(--accent-soft); }
-.overview-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: 6%;
-}
-.equity { container-type: inline-size; align-self: center; }
+.equity { container-type: inline-size; margin-bottom: 16px; }
 dt span { margin-left: 4px; font-size: 12px; color: var(--accent); }
 .equity-slot { position: relative; height: 1.2em; font: 600 46px/1.2 var(--data-font); }
 .amount-anchor { position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; }
@@ -165,7 +160,7 @@ strong { display: block; font: inherit; overflow-wrap: anywhere; }
   border-bottom: 1px solid var(--line);
   font-size: 24px;
 }
-dl { grid-column: 1 / -1; display: grid; grid-template-columns: 1.25fr .9fr 1.25fr; gap: 12px; background: var(--overview-bg); padding: 18px 20px; }
+dl { display: grid; grid-template-columns: 1.25fr .9fr 1.25fr; gap: 12px; background: var(--overview-bg); padding: 18px 20px; }
 dl > div:last-child { text-align: right; }
 dl > div:nth-child(2) { text-align: center; }
 dl > div { min-width: 0; container-type: inline-size; }
@@ -182,8 +177,6 @@ dd:last-child, dt span { font-size: 12px; }
 @media (max-width: 920px) {
   .overview { padding-top: 9px; }
   header { margin-bottom: 8px; }
-  .overview-body { grid-template-columns: minmax(0, 1fr); }
-  .equity { margin-bottom: 16px; }
   dl { padding: 14px 12px; }
 }
 @media (max-width: 520px) {

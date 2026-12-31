@@ -7,6 +7,7 @@ export const language = ref(initialLanguage);
 // 每项按 [中文, 英文] 排列，查询阶段名和错误码也可直接作为翻译键。
 const messages = {
   equityTrend: ["净值走势", "Equity trend"],
+  trendChange: ["较期初", "Since start"],
   trendDays: ["净值走势显示天数", "Equity chart range"], days: ["天", "days"],
   trendFirstPoint: ["首条记录", "First record"],
   trendEmpty: ["查询后开始记录净值", "Refresh to start recording equity"],
@@ -48,7 +49,7 @@ const messages = {
   dailyProfitNote: ["报表日净值减去此前最近一条已保存净值，包含入金、出金影响。", "Report-date equity minus the latest earlier saved equity, including deposits and withdrawals."],
   cost: ["成本", "Cost"], fxProfit: ["汇率盈亏", "FX P/L"], fxNote: ["按成本汇率估算", "At your cost FX rate"],
   holdings: ["持仓", "Positions"], carousel: ["持仓轮播", "Positions carousel"], slide: ["持仓卡片", "Position card"],
-  showGrid: ["切换为两列平铺", "Show two-column grid"], showCarousel: ["切换为横向轮播", "Show horizontal carousel"],
+  showGrid: ["切换为平铺", "Show grid"], showCarousel: ["切换为横向轮播", "Show horizontal carousel"],
   cash: ["现金余额", "Cash balance"], allocation: ["持仓占比", "Allocation"],
   includeCash: ["计入净资产和走势", "Include in equity and trend"],
   excludeCash: ["从净资产和走势中排除", "Exclude from equity and trend"],

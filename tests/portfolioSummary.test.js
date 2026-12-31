@@ -54,6 +54,21 @@ test('保留排除设置时，空报表不补零点，明确的零余额保留�
   assert.match(zero, /trend-dot/);
 });
 
+test('走势变化按区间首尾换汇，和今日盈亏分开，缺失或隐藏时不泄露金额', async () => {
+  const cash = [{ currencyPrimary: 'USD', netCashBalanceSLB: 100 }];
+  const history = [{ date: '2026-12-25', value: 75 }, { date: '2026-12-28', value: 80 }];
+  const html = await render(cash, { history });
+  assert.match(html, /较期初\s*<b>\+¥175\.00/);
+  assert.match(html, /\+¥140\.00/);
+  assert.match(html, /trend-dots/);
+  const hidden = await render(cash, { history, hidden: true });
+  assert.doesNotMatch(hidden, /175\.00|12\.25|12\.28|12\.29/);
+  assert.match(hidden, /<text[^>]*>\*{4}<\/text>/);
+  const partial = await render(cash, { history: [...history, { date: '2026-12-27', value: null, securities: 15, cashByCurrency: { EUR: null } }] });
+  assert.match(partial, /部分日期缺少币种明细或汇率/);
+  assert.doesNotMatch(partial, /较期初/);
+});
+
 test('隐私和替代数字模式均不在金额组件中保留真实数值', async () => {
   const cash = [{ currencyPrimary: 'USD', netCashBalanceSLB: 100 }];
   const hidden = await render(cash, { hidden: true });

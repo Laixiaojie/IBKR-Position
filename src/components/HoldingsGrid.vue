@@ -403,7 +403,7 @@ function trackScroll() {
 <style scoped>
 .section-head h2 { margin-right: auto; }
 .position-grid, .position-carousel { gap: 12px; }
-.position-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.position-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(198px, 1fr)); }
 .allocation-gauge {
   position: absolute;
   inset: 0 0 0 auto;
@@ -481,6 +481,7 @@ function trackScroll() {
 .holding-prices { font-family: var(--data-font); margin-top: auto; min-height: 33px; align-content: end; }
 @media (max-width: 520px) {
   .position-grid, .position-carousel { gap: 8px; }
+  .position-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .holding { flex-basis: calc((100% - 8px) / 2); padding: 12px 40px 12px 12px; gap: 10px; }
   .allocation-gauge { width: 40px; }
   .cash-rate { font-size: 11px; }
